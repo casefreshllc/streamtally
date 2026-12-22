@@ -24,9 +24,8 @@ jobs:
       - name: Screenshots
         run: |
           mkdir -p shots
-          for LOOK in light dark; do
-            [ $LOOK = dark ] && defaults write -g AppleInterfaceStyle Dark
-            STREAMTALLY_DEMO=1 build/dmg/StreamTally.app/Contents/MacOS/StreamTally & PID=$!
+          for LOOK in Light Dark; do
+            STREAMTALLY_DEMO=1 build/dmg/StreamTally.app/Contents/MacOS/StreamTally -AppleInterfaceStyle $LOOK & PID=$!
             sleep 10
             screencapture -x shots/$LOOK.png
             kill $PID    # fails the build if the app has crashed

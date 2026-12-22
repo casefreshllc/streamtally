@@ -105,10 +105,10 @@ struct Tile: View {
             Text(value).font(.system(size: 26, weight: .semibold, design: .rounded))
                 .monospacedDigit().foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled)
-            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
@@ -135,13 +135,14 @@ struct ReportView: View {
             HStack(spacing: 12) {
                 Tile(title: "Sales before fees", value: dollars(r.before, cur), note: "Item prices, without shipping or tax")
                 Tile(title: r.isEstimate ? "Fees (estimate)" : "Fees", value: dollars(r.fees, cur), note: feeNote)
-                Tile(title: r.isEstimate ? "Sales after fees (estimate)" : "Sales after fees",
+                Tile(title: r.isEstimate ? "After fees (estimate)" : "Sales after fees",
                      value: dollars(r.after, cur),
-                     note: r.isEstimate ? "Whatnot hasn't finished this show yet" : "From Whatnot", color: .green)
+                     note: r.isEstimate ? "Whatnot is still working out this show" : "From Whatnot", color: .green)
                 Tile(title: "Items sold",
                      value: r.itemsLoaded < r.itemsTotal ? "…" : sold.reduce(0) { $0 + $1.quantity }.formatted(),
                      note: plural(r.sold.count, "order"))
             }
+            .fixedSize(horizontal: false, vertical: true)       // all as tall as the tallest
 
             HStack {
                 Picker("", selection: $giveaways) {
