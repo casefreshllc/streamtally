@@ -78,10 +78,18 @@ struct SettingsView: View {
                     Button("Connect…") { m.connecting = true }
                 }
             }
+            Section {
+                Toggle("Answer requests left in the Requests folder", isOn: $m.answerRequests)
+            } header: {
+                Text("Requests")
+            } footer: {
+                Text("While StreamTally is open, a file like {\"show\": \"2026-12-21\"} left in Documents/StreamTally Exports/Requests gets that show's spreadsheet saved and an answer written next to it. This is how Claude asks for a show's sales.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             UpdateSettings()
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 500)
+        .frame(width: 460, height: 600)
         .onChange(of: m.customCommission) { m.commissionChanged() }
         .onChange(of: m.commissionPercent) { m.commissionChanged() }
     }

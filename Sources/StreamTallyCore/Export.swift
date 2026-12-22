@@ -3,9 +3,12 @@ import Foundation
 /// Saving a show's spreadsheet without going through the save window: the
 /// "Save to Exports Folder" menu item, and `StreamTally --export <show>` in Terminal.
 public enum Export {
-    /// Documents/StreamTally Exports
+    /// Documents/StreamTally Exports (STREAMTALLY_EXPORTS_DIR, for the build's tests, moves it).
     public static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        if let dir = ProcessInfo.processInfo.environment["STREAMTALLY_EXPORTS_DIR"], !dir.isEmpty {
+            return URL(fileURLWithPath: dir, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents/StreamTally Exports", isDirectory: true)
     }
 

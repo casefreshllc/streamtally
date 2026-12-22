@@ -30,6 +30,18 @@ jobs:
           echo "$OUT"; cat "$OUT"
           grep -q '"Space Saga Booster - Rip Only",Sold,6,' "$OUT"
           STREAMTALLY_DEMO=1 $APP --export "no such show" && exit 1 || [ $? -eq 2 ]
+      - name: Request folder
+        timeout-minutes: 3
+        run: |
+          D="$RUNNER_TEMP/req-exports"; mkdir -p "$D/Requests"
+          STREAMTALLY_DEMO=1 STREAMTALLY_EXPORTS_DIR="$D" build/dmg/StreamTally.app/Contents/MacOS/StreamTally & PID=$!
+          echo '{"show": "latest", "countPacks": true}' > "$D/Requests/ci.json"
+          for i in $(seq 1 60); do [ -f "$D/Requests/ci.result.json" ] && break; sleep 1; done
+          kill $PID
+          cat "$D/Requests/ci.result.json"
+          grep -q '"ok" : true' "$D/Requests/ci.result.json"
+          [ ! -e "$D/Requests/ci.json" ] || { echo "::error::request not removed"; exit 1; }
+          grep -q '"Space Saga Booster - Rip Only",Sold,6,' "$D"/Whatnot\ sales\ *.csv
       - name: Screenshots
         run: |
           mkdir -p shots

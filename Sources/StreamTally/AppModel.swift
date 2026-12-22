@@ -23,6 +23,7 @@ final class AppModel: ObservableObject {
     @AppStorage("commissionPercent") var commissionPercent = 8.0
     @AppStorage("learnedCommission") var learnedCommission = ""     // e.g. "0.075"
     @AppStorage("learnedFrom") var learnedFrom = ""                 // the show it came from
+    @AppStorage("answerRequests") var answerRequests = true          // see Requests in StreamTallyCore
 
     let demo = ProcessInfo.processInfo.environment["STREAMTALLY_DEMO"] != nil
     private var api: WhatnotAPI?
@@ -40,6 +41,42 @@ final class AppModel: ObservableObject {
             use(WhatnotAPI(token: token))
         } else {
             connecting = true
+        }
+        if !demo || !(ProcessInfo.processInfo.environment["STREAMTALLY_EXPORTS_DIR"] ?? "").isEmpty { startRequests() }
+    }
+
+    // MARK: requests left in Documents/StreamTally Exports/Requests
+
+    private var requestTimer: Timer?
+    private var answering = false
+
+    /// Looks for request files every 2 seconds while StreamTally is open.
+    private func startRequests() {
+        try? FileManager.default.createDirectory(at: Requests.folder, withIntermediateDirectories: true)
+        Requests.tidy()
+        requestTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkRequests() }
+        }
+    }
+
+    private func checkRequests() {
+        guard answerRequests, !answering, let next = Requests.pending().first else { return }
+        answering = true
+        let api = self.api, items = self.items, commission = self.commission
+        Task {
+            let response: Requests.Response
+            if let request = Requests.read(next) {
+                if let api {
+                    response = await Requests.answer(request, api: api, items: items, commission: commission)
+                } else {
+                    response = .failed("StreamTally isn't connected to Whatnot. Open it and connect your account.")
+                }
+            } else {
+                response = .failed(Requests.badRequest)
+            }
+            try? Requests.finish(next, with: response)
+            if response.ok, let file = response.file { notice = "Saved “\(file)” in Documents/StreamTally Exports, as requested" }
+            answering = false
         }
     }
 

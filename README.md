@@ -33,6 +33,16 @@ StreamTally can also save a show's spreadsheet without opening its window, using
 - `--count-packs` / `--no-count-packs` and `--no-group` change how items are counted; without them, the app's settings are used.
 - `--help` lists everything.
 
+## Requests folder
+
+For tools that can write files but can't run Mac apps (this is how Claude asks), StreamTally answers requests left as files while it's open. Write `Documents/StreamTally Exports/Requests/<any name>.json`:
+
+```json
+{"show": "2026-12-21", "countPacks": true}
+```
+
+Within a few seconds StreamTally saves that show's spreadsheet into Documents/StreamTally Exports, removes the request and writes `<any name>.result.json` next to it, with `ok`, the spreadsheet's path (`csv`), the show, sales before fees, fees, sales after fees and whether that's an `estimate`. If no show or more than one matches, `ok` is false and `matches` lists them; ask again with one's id. `show` takes the same things as `--export`; `countPacks` and `group` default to true. Results are removed after a day. You can turn this off in Settings.
+
 ## Where "after fees" comes from
 
 Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own estimated earnings. Until then the amount is marked **estimate**: your commission plus payment processing (2.9% + 30¢ per order, on the price with shipping and tax). The commission is the one Whatnot charged on your latest finished show, or one you set in Settings. The estimate leaves out what giveaways cost you to ship.
