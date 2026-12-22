@@ -17,6 +17,9 @@ struct MainView: View {
                     Button { m.export() } label: { Label("Export Spreadsheet", systemImage: "square.and.arrow.up") }
                         .help("Save this show's items and totals as a spreadsheet (.csv)")
                         .disabled(m.report == nil || m.activity != nil)
+                    Button { m.saveToFolder() } label: { Label("Save to Exports Folder", systemImage: "tray.and.arrow.down") }
+                        .help("Save the spreadsheet in Documents/StreamTally Exports, without asking where")
+                        .disabled(m.report == nil || m.activity != nil)
                     Button { m.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .help("Get the latest sales from Whatnot")
                         .disabled(!m.connected)
@@ -180,6 +183,9 @@ struct ReportView: View {
                 if let a = m.activity {
                     ProgressView().controlSize(.small)
                     Text(a).monospacedDigit()
+                } else if let n = m.notice {
+                    Image(systemName: "checkmark.circle")
+                    Text(n)
                 }
                 Spacer()
                 Text(leftOut)

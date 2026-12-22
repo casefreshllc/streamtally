@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published var loadingShows = false
     @Published var connecting = false           // the "Connect Whatnot" sheet
     @Published var connected = false
+    @Published var notice: String?              // e.g. where a spreadsheet was saved
 
     @AppStorage("groupNumbered") var groupNumbered = true
     @AppStorage("countPacks") var countPacks = false
@@ -143,6 +144,7 @@ final class AppModel: ObservableObject {
 
     func open() {
         task?.cancel()
+        notice = nil
         reportError = nil
         activity = nil
         guard let api, let show else { report = nil; return }
@@ -235,13 +237,21 @@ final class AppModel: ObservableObject {
         guard let show, let report else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "Whatnot sales \(show.start.formatted(.iso8601.year().month().day())).csv"
+        panel.nameFieldStringValue = Export.fileName(show)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let text = Tally.csv(show, report,
-                             sold: Tally.lines(report.sold, items: report.items, options: options),
-                             giveaways: Tally.lines(report.giveaways, items: report.items, options: options))
         do {
-            try Data(("\u{FEFF}" + text).utf8).write(to: url, options: .atomic)   // the mark makes Excel read emoji right
+            try Export.data(show, report, options: options).write(to: url, options: .atomic)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// Saves into Documents/StreamTally Exports without asking where.
+    func saveToFolder() {
+        guard let show, let report else { return }
+        do {
+            let url = try Export.save(show, report, options: options)
+            notice = "Saved “\(url.lastPathComponent)” in Documents/StreamTally Exports"
         } catch {
             NSAlert(error: error).runModal()
         }

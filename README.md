@@ -6,7 +6,7 @@ A Mac app that shows what you sold on a Whatnot show: every item with its quanti
 - **Items sold**: quantity, average price and sales for each item. Numbered auctions ("Booster #12", "Booster #13") are grouped on one line; untick *Group numbered items* to see them separately.
 - **Count packs**: counts one "3x Booster" as 3 of "Booster".
 - **Sales before fees, fees, and sales after fees.** Item prices only, without shipping or sales tax. Failed and cancelled orders are never counted, and giveaways have their own tab.
-- **Export** the list and totals as a spreadsheet (.csv).
+- **Export** the list and totals as a spreadsheet (.csv), or **Save to Exports Folder** (⇧⌘E) to put it straight into Documents/StreamTally Exports.
 
 ## Install
 
@@ -15,6 +15,19 @@ Needs macOS 14 or newer, on Apple Silicon or Intel.
 1. Download the .dmg from [Releases](../../releases/latest), open it and drag StreamTally into Applications.
 2. The first time, macOS blocks it because it isn't from the App Store. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 3. In [Whatnot's developer dashboard](https://www.whatnot.com/dashboard/developer?tab=tokens), create a personal access token with **read** access to **orders**, **shows** and **reports**, and paste it into StreamTally. It's kept in your Mac's Keychain.
+
+## From Terminal
+
+StreamTally can also save a show's spreadsheet without opening its window, using the account connected in the app:
+
+```
+/Applications/StreamTally.app/Contents/MacOS/StreamTally --list-shows
+/Applications/StreamTally.app/Contents/MacOS/StreamTally --export 2026-12-11 --count-packs
+```
+
+- `--export` takes `latest`, a show's id, a day (`2026-12-11`) or words from the show's title. It saves into Documents/StreamTally Exports as `Whatnot sales <day> <time>.csv` (or where `--out` says) and prints the file's path. If more than one show matches, it lists them and you run it again with one's id.
+- `--count-packs` / `--no-count-packs` and `--no-group` change how items are counted; without them, the app's settings are used.
+- `--help` lists everything.
 
 ## Where "after fees" comes from
 

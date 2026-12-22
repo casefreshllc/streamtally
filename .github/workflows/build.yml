@@ -21,6 +21,15 @@ jobs:
         run: swift test
       - name: Build
         run: bash scripts/build_app.sh
+      - name: Terminal export
+        run: |
+          APP=build/dmg/StreamTally.app/Contents/MacOS/StreamTally
+          $APP --help
+          STREAMTALLY_DEMO=1 $APP --list-shows
+          OUT="$(STREAMTALLY_DEMO=1 $APP --export latest --count-packs --out "$RUNNER_TEMP/exports")"
+          echo "$OUT"; cat "$OUT"
+          grep -q '"Space Saga Booster - Rip Only",Sold,6,' "$OUT"
+          STREAMTALLY_DEMO=1 $APP --export "no such show" && exit 1 || [ $? -eq 2 ]
       - name: Screenshots
         run: |
           mkdir -p shots

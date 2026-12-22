@@ -5,7 +5,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// Starts the window, or with --export / --list-shows runs from Terminal without it.
 @main
+enum Launcher {
+    static func main() {
+        let args = CommandLine.arguments
+        if Command.isRequested(args) { exit(Command.run(args)) }
+        StreamTallyApp.main()
+    }
+}
+
 struct StreamTallyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
@@ -21,6 +30,9 @@ struct StreamTallyApp: App {
             CommandGroup(after: .newItem) {
                 Button("Export Spreadsheet…") { model.export() }
                     .keyboardShortcut("e")
+                    .disabled(model.report == nil || model.activity != nil)
+                Button("Save to Exports Folder") { model.saveToFolder() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(model.report == nil || model.activity != nil)
                 Button("Refresh") { model.refresh() }
                     .keyboardShortcut("r")
