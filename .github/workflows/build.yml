@@ -4,7 +4,7 @@ name: Build
 # On main, a new number in VERSION is also published under Releases.
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!ci-screenshots"]
     paths-ignore: ["README.md"]
   workflow_dispatch:
 
@@ -39,6 +39,12 @@ jobs:
           path: |
             dist/*.dmg
             shots/*.png
+      - name: Share the screenshots on the ci-screenshots branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          cd shots && git init -q -b ci-screenshots && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" ci-screenshots
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:
