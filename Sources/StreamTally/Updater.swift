@@ -32,8 +32,9 @@ enum Updater {
     }
 
     static var latestURL: URL {
-        URL(string: ProcessInfo.processInfo.environment["STREAMTALLY_UPDATE_URL"]
-            ?? "https://github.com/\(AppInfo.updatesRepo)/releases/latest/download/latest.json")!
+        if let test = ProcessInfo.processInfo.environment["STREAMTALLY_UPDATE_URL"],
+           !test.isEmpty, let url = URL(string: test) { return url }
+        return URL(string: "https://github.com/\(AppInfo.updatesRepo)/releases/latest/download/latest.json")!
     }
 
     static func versionTuple(_ v: String) -> [Int] {

@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Not with made-up data, unless the build points it at a test update for its screenshot.
         let env = ProcessInfo.processInfo.environment
-        if env["STREAMTALLY_DEMO"] == nil || env["STREAMTALLY_UPDATE_URL"] != nil { UpdateController.shared.start() }
+        if env["STREAMTALLY_DEMO"] == nil || !(env["STREAMTALLY_UPDATE_URL"] ?? "").isEmpty { UpdateController.shared.start() }
     }
 }
 
