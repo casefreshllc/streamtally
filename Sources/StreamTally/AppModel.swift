@@ -1,0 +1,249 @@
+import AppKit
+import StreamTallyCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var shows: [Show] = []
+    @Published var moreShows: String?           // cursor of the next page of past shows
+    @Published var selection: Show.ID? { didSet { if selection != oldValue { open() } } }
+    @Published var report: Report?
+    @Published var activity: String?            // what's being loaded, or nil
+    @Published var showsError: String?
+    @Published var reportError: String?
+    @Published var loadingShows = false
+    @Published var connecting = false           // the "Connect Whatnot" sheet
+    @Published var connected = false
+
+    @AppStorage("groupNumbered") var groupNumbered = true
+    @AppStorage("countPacks") var countPacks = false
+    @AppStorage("customCommission") var customCommission = false
+    @AppStorage("commissionPercent") var commissionPercent = 8.0
+    @AppStorage("learnedCommission") var learnedCommission = ""     // e.g. "0.075"
+    @AppStorage("learnedFrom") var learnedFrom = ""                 // the show it came from
+
+    let demo = ProcessInfo.processInfo.environment["STREAMTALLY_DEMO"] != nil
+    private var api: WhatnotAPI?
+    private var history: OrderHistory?
+    private let items: ItemStore
+    private var opened: [Show.ID: Report] = [:]  // finished this session
+    private var task: Task<Void, Never>?
+    private var showsTask: Task<Void, Never>?
+
+    init() {
+        items = ItemStore(file: demo ? nil : ItemStore.defaultFile)
+        if demo {
+            use(Demo.api())
+        } else if let token = Keychain.read() ?? Keychain.read(allowPrompt: true), !token.isEmpty {
+            use(WhatnotAPI(token: token))
+        } else {
+            connecting = true
+        }
+    }
+
+    var show: Show? { shows.first { $0.id == selection } }
+    var options: ListOptions { ListOptions(groupNumbered: groupNumbered, countPacks: countPacks) }
+
+    var commission: Decimal {
+        if customCommission { return rounded(Decimal(commissionPercent) / 100, 5) }
+        return Decimal(string: learnedCommission, locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
+    }
+
+    // MARK: connecting
+
+    private func use(_ api: WhatnotAPI) {
+        self.api = api
+        history = OrderHistory(api: api)
+        opened = [:]
+        connected = true
+        loadShows()
+    }
+
+    func connect(token: String) throws {
+        guard Keychain.save(token) else {
+            throw WhatnotError(message: "The token couldn't be saved in your Mac's Keychain.")
+        }
+        selection = nil
+        shows = []
+        report = nil
+        use(WhatnotAPI(token: token))
+    }
+
+    func disconnect() {
+        Keychain.delete()
+        task?.cancel()
+        showsTask?.cancel()
+        api = nil
+        history = nil
+        opened = [:]
+        connected = false
+        shows = []
+        moreShows = nil
+        selection = nil
+        report = nil
+        connecting = true
+    }
+
+    // MARK: the list of shows
+
+    func loadShows() {
+        guard let api else { return }
+        showsTask?.cancel()
+        loadingShows = true
+        showsError = nil
+        showsTask = Task {
+            do {
+                var found: [Show] = []
+                for status in ["live", "stopped"] { found += try await api.shows(status: status).data }
+                let past = try await api.shows(status: "ended")
+                try Task.checkCancellation()
+                set(found + past.data)
+                moreShows = past.next_cursor
+                if selection == nil { selection = shows.first?.id }
+            } catch {
+                if Task.isCancelled { return }
+                showsError = error.localizedDescription
+            }
+            loadingShows = false
+        }
+    }
+
+    func loadMoreShows() {
+        guard let api, let cursor = moreShows, !loadingShows else { return }
+        loadingShows = true
+        showsTask = Task {
+            do {
+                let page = try await api.shows(status: "ended", cursor: cursor)
+                try Task.checkCancellation()
+                set(shows + page.data)
+                moreShows = page.next_cursor
+            } catch {
+                if Task.isCancelled { return }
+                showsError = error.localizedDescription
+            }
+            loadingShows = false
+        }
+    }
+
+    private func set(_ list: [Show]) {
+        var seen = Set<String>()
+        shows = list.filter { seen.insert($0.id).inserted }.sorted { $0.start > $1.start }
+    }
+
+    // MARK: one show
+
+    func refresh() {
+        guard let api else { return }
+        history = OrderHistory(api: api)
+        opened = [:]
+        loadShows()
+        open()
+    }
+
+    func open() {
+        task?.cancel()
+        reportError = nil
+        activity = nil
+        guard let api, let show else { report = nil; return }
+        if let done = opened[show.id], !show.isLive {
+            report = done
+            return
+        }
+        report = nil
+        activity = "Finding this show's orders…"
+        task = Task {
+            do {
+                try await load(show, api)
+            } catch {
+                if Task.isCancelled { return }
+                reportError = error.localizedDescription
+            }
+            if !Task.isCancelled { activity = nil }
+        }
+    }
+
+    private func load(_ show: Show, _ api: WhatnotAPI) async throws {
+        // Orders read a while ago may be missing new sales or cancellations.
+        if let h = history, await !h.isFresh(within: show.isLive ? 5 : 600) { history = OrderHistory(api: api) }
+        guard let history else { return }
+
+        var analytics: ShowAnalytics?
+        do {
+            analytics = try await api.analytics(show: show.id)
+        } catch let e as WhatnotError where e.status == 404 {}     // none for this show: estimate
+        let orders = try await history.orders(show: show) { date in
+            Task { @MainActor [weak self] in
+                guard let self, self.selection == show.id, self.report == nil, self.activity != nil else { return }
+                self.activity = "Finding this show's orders… back to \(date.formatted(date: .abbreviated, time: .omitted))"
+            }
+        }
+        try Task.checkCancellation()
+        // The totals are known now; what each order was takes a little longer.
+        report = Report(orders: orders, analytics: analytics, commission: commission)
+        if let analytics { learn(orders, analytics, show) }
+
+        let wanted = orders.filter { $0.state == .paid }.map(\.id)
+        let all = try await items.load(wanted, api: api) { found in
+            Task { @MainActor [weak self] in
+                guard let self, self.selection == show.id, found.count > (self.report?.items.count ?? 0) else { return }
+                self.report?.items = found
+                if found.count < wanted.count { self.activity = "Loading items… \(found.count) of \(wanted.count) orders" }
+            }
+        }
+        try Task.checkCancellation()
+        report?.items = all
+
+        if analytics?.totals == nil && !customCommission {
+            activity = "Checking your current commission rate…"
+            try await learnFromLatest(api, history)
+            try Task.checkCancellation()
+            report?.commission = commission
+        }
+        opened[show.id] = report
+    }
+
+    /// Remember the commission from this show, if it's the newest one looked at so far.
+    private func learn(_ orders: [Order], _ a: ShowAnalytics, _ show: Show) {
+        guard let rate = Fees.learnCommission(orders, a) else { return }
+        let from = shows.first { $0.id == learnedFrom }
+        if from == nil || show.start >= from!.start {
+            learnedCommission = "\(rate)"
+            learnedFrom = show.id
+        }
+    }
+
+    /// For a show Whatnot hasn't finished with: get the commission from the newest one it has.
+    private func learnFromLatest(_ api: WhatnotAPI, _ history: OrderHistory) async throws {
+        for s in shows.filter({ $0.status == "ended" }).prefix(6) {
+            let a = try await api.analytics(show: s.id)
+            guard a.totals != nil else { continue }
+            if s.id == learnedFrom { return }
+            let orders = try await history.orders(show: s) { _ in }
+            if Fees.learnCommission(orders, a) != nil { learn(orders, a, s); return }
+        }
+    }
+
+    func commissionChanged() {
+        report?.commission = commission
+        opened = [:]
+    }
+
+    // MARK: saving a spreadsheet
+
+    func export() {
+        guard let show, let report else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "Whatnot sales \(show.start.formatted(.iso8601.year().month().day())).csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let text = Tally.csv(show, report,
+                             sold: Tally.lines(report.sold, items: report.items, options: options),
+                             giveaways: Tally.lines(report.giveaways, items: report.items, options: options))
+        do {
+            try Data(("\u{FEFF}" + text).utf8).write(to: url, options: .atomic)   // the mark makes Excel read emoji right
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+}

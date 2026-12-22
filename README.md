@@ -1,0 +1,26 @@
+# StreamTally
+
+A Mac app that shows what you sold on a Whatnot show: every item with its quantity, and your sales before and after fees.
+
+- **Pick any show**, live or past, from the list on the left.
+- **Items sold**: quantity, average price and sales for each item. Numbered auctions ("Booster #12", "Booster #13") are grouped on one line; untick *Group numbered items* to see them separately.
+- **Count packs**: counts one "3x Booster" as 3 of "Booster".
+- **Sales before fees, fees, and sales after fees.** Item prices only, without shipping or sales tax. Failed and cancelled orders are never counted, and giveaways have their own tab.
+- **Export** the list and totals as a spreadsheet (.csv).
+
+## Install
+
+Needs macOS 14 or newer, on Apple Silicon or Intel.
+
+1. Download the .dmg from [Releases](../../releases/latest), open it and drag StreamTally into Applications.
+2. The first time, macOS blocks it because it isn't from the App Store. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. In [Whatnot's developer dashboard](https://www.whatnot.com/dashboard/developer?tab=tokens), create a personal access token with **read** access to **orders**, **shows** and **reports**, and paste it into StreamTally. It's kept in your Mac's Keychain.
+
+## Where "after fees" comes from
+
+Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own estimated earnings. Until then the amount is marked **estimate**: your commission plus payment processing (2.9% + 30¢ per order, on the price with shipping and tax). The commission is the one Whatnot charged on your latest finished show, or one you set in Settings. The estimate leaves out what giveaways cost you to ship.
+
+## Good to know
+
+- Whatnot allows about 2 requests a second and gives each order's items one order at a time, so a 100-order show takes about a minute the first time. The totals appear first. After that it's remembered on your Mac.
+- Whatnot can't list a single show's orders, so an old show takes longer: StreamTally reads back through your orders to its date.
