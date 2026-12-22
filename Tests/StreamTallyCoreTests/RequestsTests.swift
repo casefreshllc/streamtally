@@ -17,7 +17,7 @@ final class RequestsTests: XCTestCase {
         let file = requests.appendingPathComponent("claude-1.json")
         try Data(#"{"show": "2026-12-22"}"#.utf8).write(to: file)
 
-        XCTAssertEqual(Requests.pending(in: requests, settle: 0), [file])
+        XCTAssertEqual(Requests.pending(in: requests, settle: 0).map(\.lastPathComponent), ["claude-1.json"])
         XCTAssertEqual(Requests.pending(in: requests, settle: 60), [])       // just written: wait
         let request = try XCTUnwrap(Requests.read(file))
         XCTAssertEqual(request.options, ListOptions(groupNumbered: true, countPacks: true))
