@@ -3,6 +3,12 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Not with made-up data, unless the build points it at a test update for its screenshot.
+        let env = ProcessInfo.processInfo.environment
+        if env["STREAMTALLY_DEMO"] == nil || env["STREAMTALLY_UPDATE_URL"] != nil { UpdateController.shared.start() }
+    }
 }
 
 /// Starts the window, or with --export / --list-shows runs from Terminal without it.
@@ -27,6 +33,9 @@ struct StreamTallyApp: App {
         }
         .defaultSize(width: 1080, height: 700)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { UpdateController.shared.checkFromMenu() }
+            }
             CommandGroup(after: .newItem) {
                 Button("Export Spreadsheet…") { model.export() }
                     .keyboardShortcut("e")

@@ -11,6 +11,7 @@ struct MainView: View {
             ShowList().navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 380)
         } detail: {
             detail
+                .safeAreaInset(edge: .top, spacing: 0) { UpdateBanner() }
                 .navigationTitle(m.show?.name ?? "StreamTally")
                 .navigationSubtitle(m.show?.start.formatted(date: .complete, time: .shortened) ?? "")
                 .toolbar {

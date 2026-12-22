@@ -33,13 +33,45 @@ jobs:
       - name: Screenshots
         run: |
           mkdir -p shots
+          # The Dark one also gets a made-up newer version, to show the update banner.
+          echo '{"version": "9.9.9", "notes_url": "https://github.com/casefreshllc/streamtally/releases", "mac": {}}' > "$RUNNER_TEMP/latest.json"
           for LOOK in Light Dark; do
-            STREAMTALLY_DEMO=1 build/dmg/StreamTally.app/Contents/MacOS/StreamTally -AppleInterfaceStyle $LOOK & PID=$!
+            URL=""; [ $LOOK = Dark ] && URL="file://$RUNNER_TEMP/latest.json"
+            STREAMTALLY_DEMO=1 STREAMTALLY_UPDATE_URL=$URL build/dmg/StreamTally.app/Contents/MacOS/StreamTally -AppleInterfaceStyle $LOOK & PID=$!
             sleep 10
             screencapture -x shots/$LOOK.png
             kill $PID    # fails the build if the app has crashed
             sleep 2
           done
+      # The updater's last step: replace an installed copy of the app with the one in a .dmg
+      # and reopen it. Uses a copy in a temporary "Applications" folder.
+      - name: Self-test the updater
+        timeout-minutes: 5
+        run: |
+          set -e
+          T="$RUNNER_TEMP/updtest"; rm -rf "$T"; mkdir -p "$T/Applications" "$T/new"
+          OLD_APP="$T/Applications/StreamTally.app"
+          ditto build/dmg/StreamTally.app "$OLD_APP"
+          ditto build/dmg/StreamTally.app "$T/new/StreamTally.app"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 9.9.9" "$T/new/StreamTally.app/Contents/Info.plist"
+          codesign --force --deep -s - "$T/new/StreamTally.app"
+          hdiutil create -quiet -volname "Update" -srcfolder "$T/new" -ov -format UDZO "$T/update.dmg"
+          python3 - "$T/install_update.sh" <<'PY'
+          import re, sys, textwrap
+          src = open("Sources/StreamTally/Updater.swift").read()
+          body = re.search(r'macScript = #"""\n(.*?)\n\s*"""#', src, re.S).group(1)
+          open(sys.argv[1], "w").write(textwrap.dedent(body) + "\n")
+          PY
+          sleep 30 & OLDPID=$!
+          ( sleep 3; kill $OLDPID ) &
+          bash "$T/install_update.sh" "$OLDPID" "$OLD_APP" "$T/update.dmg"
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$OLD_APP/Contents/Info.plist")
+          sleep 3
+          pkill -f "$T/Applications/StreamTally.app" || true
+          [ "$V" = "9.9.9" ] || { echo "::error title=updater::app wasn't replaced (version $V)"; exit 1; }
+          [ ! -e "$OLD_APP.updating-old" ] || { echo "::error title=updater::old copy left behind"; exit 1; }
+          [ ! -e "$T/update.dmg" ] || { echo "::error title=updater::downloaded .dmg not cleaned up"; exit 1; }
+          echo "Updater self-test passed (now $V)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,4 +92,16 @@ jobs:
         run: |
           V="v$(tr -d '[:space:]' < VERSION)"
           gh release view "$V" >/dev/null 2>&1 && { echo "$V is already published"; exit 0; }
-          gh release create "$V" dist/*.dmg --target "$GITHUB_SHA" --title "StreamTally $V" --generate-notes --latest
+          # The 1-click update reads latest.json from the newest release: the version, where to
+          # get the .dmg, and its SHA-256 fingerprint (StreamTally refuses a download that doesn't match).
+          python3 - <<'PY'
+          import hashlib, json, os, glob
+          v, repo = open("VERSION").read().strip(), os.environ["GITHUB_REPOSITORY"]
+          path = glob.glob("dist/*.dmg")[0]
+          info = {"version": v, "notes_url": f"https://github.com/{repo}/releases/tag/v{v}",
+                  "mac": {"url": f"https://github.com/{repo}/releases/download/v{v}/{os.path.basename(path)}",
+                          "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest()}}
+          json.dump(info, open("dist/latest.json", "w"), indent=2)
+          print(json.dumps(info, indent=2))
+          PY
+          gh release create "$V" dist/*.dmg dist/latest.json --target "$GITHUB_SHA" --title "StreamTally $V" --generate-notes --latest

@@ -78,9 +78,10 @@ struct SettingsView: View {
                     Button("Connect…") { m.connecting = true }
                 }
             }
+            UpdateSettings()
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 500)
         .onChange(of: m.customCommission) { m.commissionChanged() }
         .onChange(of: m.commissionPercent) { m.commissionChanged() }
     }

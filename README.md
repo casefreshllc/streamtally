@@ -16,6 +16,10 @@ Needs macOS 14 or newer, on Apple Silicon or Intel.
 2. The first time, macOS blocks it because it isn't from the App Store. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 3. In [Whatnot's developer dashboard](https://www.whatnot.com/dashboard/developer?tab=tokens), create a personal access token with **read** access to **orders**, **shows** and **reports**, and paste it into StreamTally. It's kept in your Mac's Keychain.
 
+## 1-click updates
+
+When a new version is out, a bar at the top of the window says so. Click **Update**, and StreamTally downloads the new version, checks its fingerprint, closes, replaces itself and opens again. Your token and settings are kept. You can also use **StreamTally → Check for Updates…**, or Settings, where automatic checks can be turned off. (Version 1.0.0 had no updater, so install 1.1.0 from Releases once by hand.)
+
 ## From Terminal
 
 StreamTally can also save a show's spreadsheet without opening its window, using the account connected in the app:
@@ -37,3 +41,7 @@ Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own esti
 
 - Whatnot allows about 2 requests a second and gives each order's items one order at a time, so a 100-order show takes about a minute the first time. The totals appear first. After that it's remembered on your Mac.
 - Whatnot can't list a single show's orders, so an old show takes longer: StreamTally reads back through your orders to its date.
+
+## Releasing an update
+
+Change the number in `VERSION` and push to `main`. GitHub builds and tests the app, then publishes a release with the `.dmg` and a `latest.json` that the in-app updater reads.
