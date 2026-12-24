@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel    # Apple Silicon runners are often unavailable; this builds for both
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
