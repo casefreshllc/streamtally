@@ -119,8 +119,9 @@ public enum Export {
         }
         var report = Report(orders: orders, analytics: analytics, commission: commission)
         let wanted = orders.filter { $0.state == .paid }.map(\.id)
+        if report.isEstimate { report.shippingCosts = try await api.sellerShipping(since: show.start.addingTimeInterval(-24 * 3600)) }
         progress("Loading items for \(wanted.count) orders…")
-        report.items = try await items.load(wanted, api: api) { _ in }
+        report.items = try await items.load(wanted, api: api, withShipments: report.shippingCosts != nil) { _ in }
         return report
     }
 

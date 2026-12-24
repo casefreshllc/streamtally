@@ -73,11 +73,17 @@ public enum Demo {
             return (200, ["calculation_status": "PENDING", "sales": NSNull(), "estimated_earnings": NSNull(),
                           "giveaway_spend": NSNull()] as [String: Any])
         }
+        if path == "/shipments" {                   // the two giveaways cost $0.78 each; 7999 is another show's
+            let made: [(String, String)] = [("7999", "5"), ("7109", "0.78"), ("7108", "0.78"), ("7100", "0")]
+            return (200, ["data": made.map { ["id": $0.0, "status": "created", "created_at": iso(t0.addingTimeInterval(3000)),
+                                              "seller_paid_shipping_cost": money($0.1)] as [String: Any] },
+                          "next_cursor": NSNull()] as [String: Any])
+        }
         let bits = path.split(separator: "/")
         if bits.count == 3, bits[0] == "orders", let id = Int(bits[1]) {
             let s = id >= 100 ? sales[id - 100] : ("", "", "Single Booster", 1, id == 3 ? 16 : 1, "", "")
             return (200, ["data": [["id": "9\(id)", "order_id": "\(id)", "purchased_item": ["title": s.2, "sku": NSNull()],
-                                    "quantity": s.3, "unit_price": money("\(s.4)")] as [String: Any]],
+                                    "quantity": s.3, "shipment_id": "7\(id)", "unit_price": money("\(s.4)")] as [String: Any]],
                           "next_cursor": NSNull()] as [String: Any])
         }
         return (404, [String: Any]())

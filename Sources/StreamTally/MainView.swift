@@ -109,7 +109,7 @@ struct Tile: View {
             Text(value).font(.system(size: 26, weight: .semibold, design: .rounded))
                 .monospacedDigit().foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled)
-            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -200,8 +200,9 @@ struct ReportView: View {
         let r = report
         guard r.before > 0 else { return " " }
         let share = (r.fees / r.before).formatted(.percent.precision(.fractionLength(1)))
-        if !r.isEstimate { return "\(share) of sales" }
-        return "\(r.commission.formatted(.percent.precision(.fractionLength(0...2)))) commission + processing"
+        let shipping = r.shipping > 0 ? " + \(dollars(r.shipping, r.currency)) giveaway shipping" : ""
+        if !r.isEstimate { return shipping.isEmpty ? "\(share) of sales" : "\(share) of sales, with\(shipping.dropFirst(2))" }
+        return "\(r.commission.formatted(.percent.precision(.fractionLength(0...2)))) commission + processing\(shipping)"
     }
 
     private var leftOut: String {
@@ -209,6 +210,9 @@ struct ReportView: View {
         var notes: [String] = []
         if !r.failed.isEmpty { notes.append("Not counted: \(plural(r.failed.count, "failed or cancelled order"))") }
         if !r.waiting.isEmpty { notes.append("Waiting for payment: \(plural(r.waiting.count, "order"))") }
+        if r.isEstimate && r.shippingCosts == nil && m.activity == nil && !r.giveaways.isEmpty {
+            notes.append("Giveaway shipping isn't included: your token can't read shipments")
+        }
         if r.mismatch { notes.append("The items listed add up to \(dollars(r.orderTotal, r.currency)); the totals are Whatnot's own") }
         return notes.joined(separator: "  •  ")
     }

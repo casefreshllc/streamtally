@@ -96,6 +96,15 @@ public struct OrderItem: Codable {
     public var purchased_item: Purchased?
     public var quantity: Int
     public var unit_price: Money
+    public var shipment_id: String?         // missing from items saved by 1.2.0 and older
+}
+
+public struct Shipment: Decodable {
+    public var id: String
+    public var status: String?
+    public var created_at: Date
+    /// What the seller pays to ship it: giveaways, mostly. 0 when the buyer paid.
+    public var seller_paid_shipping_cost: Money?
 }
 
 public struct ShowAnalytics: Decodable {

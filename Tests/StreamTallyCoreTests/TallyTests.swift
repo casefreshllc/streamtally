@@ -62,6 +62,46 @@ final class TallyTests: XCTestCase {
         XCTAssertTrue(csv.contains("\"Sales before fees\",,,,547.00"))
     }
 
+    /// Giveaway shipping comes off an estimate, only for this show's shipments. Checked against
+    /// a real show: 15 giveaway letters at $0.78 were the whole $11.70 the estimate was off by.
+    func testGiveawayShippingComesOffTheEstimate() async throws {
+        let api = Demo.api()
+        let shows = try await api.shows(status: "ended").data
+        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"))
+        XCTAssertEqual(r.shipping, dec("1.56"))
+        XCTAssertEqual(r.after, dec("484.41"))
+        XCTAssertEqual(r.fees, r.before - r.after)
+        // Whatnot's own earnings already have it taken off.
+        let done = try await Export.report(for: shows[1], api: api, items: ItemStore(file: nil), commission: dec("0.08"))
+        XCTAssertNil(done.shippingCosts)
+        XCTAssertEqual(done.after, dec("15.02"))
+    }
+
+    func testTokenWithoutShipmentsStillWorks() async throws {
+        let api = WhatnotAPI(token: "x", perSecond: 0) { req in
+            if req.url!.path.hasSuffix("/shipments") {
+                return (Data(), HTTPURLResponse(url: req.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!)
+            }
+            return try await Demo.transport(req)
+        }
+        let show = try await api.shows(status: "ended").data[0]
+        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"))
+        XCTAssertNil(r.shippingCosts)
+        XCTAssertEqual(r.after, dec("485.97"))
+    }
+
+    /// Items saved by an older version don't have their shipment, so they're asked for again.
+    func testOlderSavedItemsGetTheirShipment() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"108":[{"id":"9108","purchased_item":{"title":"Giveaway #1"},"quantity":1,"unit_price":{"amount":"0","currency":"USD"}}]}"#.utf8).write(to: file)
+        let store = ItemStore(file: file)
+        let before = try await store.load(["108"], api: Demo.api()) { _ in }
+        XCTAssertNil(before["108"]?.first?.shipment_id)
+        let after = try await store.load(["108"], api: Demo.api(), withShipments: true) { _ in }
+        XCTAssertEqual(after["108"]?.first?.shipment_id, "7108")
+    }
+
     func testNames() {
         XCTAssertEqual(Tally.name("#7", ListOptions()).title, "#7")
         XCTAssertEqual(Tally.name("  Two   spaces ", ListOptions()).title, "Two spaces")

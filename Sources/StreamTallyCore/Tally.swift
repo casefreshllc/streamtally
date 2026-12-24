@@ -120,6 +120,9 @@ public struct Report {
     public var items: [String: [OrderItem]] = [:]
     public var analytics: ShowAnalytics?
     public var commission: Decimal
+    /// What the seller pays on shipments, by shipment id (see WhatnotAPI.sellerShipping).
+    /// Only used for an estimate: Whatnot's own earnings already have it taken off.
+    public var shippingCosts: [String: Decimal]?
 
     public init(orders: [Order], analytics: ShowAnalytics?, commission: Decimal) {
         self.orders = orders
@@ -138,8 +141,16 @@ public struct Report {
 
     public var isEstimate: Bool { analytics?.totals == nil }
     public var before: Decimal { analytics?.totals?.sales ?? orderTotal }
-    public var after: Decimal { analytics?.totals?.earnings ?? orderTotal - Fees.estimate(sold, commission: commission) }
+    public var after: Decimal { analytics?.totals?.earnings ?? orderTotal - Fees.estimate(sold, commission: commission) - shipping }
     public var fees: Decimal { before - after }
+
+    /// What shipping giveaways cost the seller. It's part of `fees`.
+    public var shipping: Decimal {
+        if let a = analytics, a.totals != nil { return abs(a.giveaway_spend?.amount ?? 0) }
+        guard let costs = shippingCosts else { return 0 }
+        let shipments = Set((sold + giveaways).flatMap { items[$0.id] ?? [] }.compactMap(\.shipment_id))
+        return shipments.reduce(0) { $0 + (costs[$1] ?? 0) }
+    }
 
     /// Set when Whatnot's own total isn't what the orders add up to.
     public var mismatch: Bool { before != orderTotal }

@@ -73,11 +73,15 @@ public actor ItemStore {
     }
 
     /// Items for these orders, a few at a time. `progress` gets everything so far.
-    public func load(_ ids: [String], api: WhatnotAPI,
+    /// `withShipments` asks again for saved items that don't say which shipment they're in.
+    public func load(_ ids: [String], api: WhatnotAPI, withShipments: Bool = false,
                      progress: @escaping @Sendable ([String: [OrderItem]]) -> Void) async throws -> [String: [OrderItem]] {
         var result = items.filter { Set(ids).contains($0.key) }
         progress(result)
-        var missing = ids.filter { result[$0] == nil }.makeIterator()
+        var missing = ids.filter { id in
+            guard let saved = result[id] else { return true }
+            return withShipments && saved.contains { $0.shipment_id == nil }
+        }.makeIterator()
         defer { save() }
         try await withThrowingTaskGroup(of: (String, [OrderItem]).self) { group in
             func addNext() {

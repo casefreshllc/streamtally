@@ -157,6 +157,26 @@ public final class WhatnotAPI: @unchecked Sendable {
         return all
     }
 
+    /// What the seller pays on each shipment made since `date` (only those that cost anything),
+    /// by shipment id. nil when the token isn't allowed to read shipments.
+    public func sellerShipping(since date: Date) async throws -> [String: Decimal]? {
+        var costs: [String: Decimal] = [:], cursor: String?
+        repeat {
+            var q = ["limit": "50", "reverse": "true"]
+            q["cursor"] = cursor
+            let page: Page<Shipment>
+            do {
+                page = try await get("/shipments", q)
+            } catch let e as WhatnotError where e.status == 403 { return nil }
+            for s in page.data where !(s.status ?? "").lowercased().contains("cancel") {
+                if let cost = s.seller_paid_shipping_cost?.amount, cost > 0 { costs[s.id] = cost }
+            }
+            guard let oldest = page.data.last?.created_at, oldest >= date else { break }
+            cursor = page.next_cursor
+        } while cursor != nil
+        return costs
+    }
+
     public func analytics(show id: String) async throws -> ShowAnalytics { try await get("/analytics/shows/\(id)") }
 
     /// Checks a token can do everything StreamTally needs. Returns the account's username.
