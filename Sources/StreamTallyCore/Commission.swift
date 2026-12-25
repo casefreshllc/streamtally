@@ -83,14 +83,4 @@ public struct Commission: Equatable {
     func share(at date: Date) -> Decimal { 1 - (promotion(at: date)?.off ?? 0) / 100 }
 
     public func rate(at date: Date) -> Decimal { rate * share(at: date) }
-
-    /// Whatnot sets each seller's rate again every four weeks, on a Monday, from the first
-    /// period on September 21, 2026. The period a date is in.
-    public static func period(_ date: Date, _ timeZone: TimeZone = .current) -> Int {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-        let first = cal.date(from: DateComponents(year: 2026, month: 9, day: 21))!
-        let days = cal.dateComponents([.day], from: first, to: date).day ?? 0
-        return Int((Double(days) / 28).rounded(.down))
-    }
 }

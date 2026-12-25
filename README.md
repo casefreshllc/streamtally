@@ -45,7 +45,9 @@ Within a few seconds StreamTally saves that show's spreadsheet into Documents/St
 
 ## Where "after fees" comes from
 
-Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own estimated earnings. Until then the amount is marked **estimate**: your commission plus payment processing (2.9% + 30¢ per order, on the price with shipping and tax). The commission is worked out for each order: the rate Whatnot charged on your latest finished show, less any Whatnot promotion running when the order was placed (such as 50% off, December 24–26, 2026). You can set your own rate in Settings, or for a single show with the **%** button.
+Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own estimated earnings. Until then the amount is marked **estimate**: your commission plus payment processing (2.9% + 30¢ per order, on the price with shipping and tax). While the show is open, StreamTally checks every 3 minutes and switches to Whatnot's numbers as soon as its API has them (its website shows them sooner).
+
+For the estimate, the commission is worked out for each order: the rate Whatnot charged on your latest finished show, less any Whatnot promotion running when the order was placed (such as 50% off, December 24–26, 2026). You can set your own rate in Settings, or for a single show with the **%** button.
 
 Whatnot's API doesn't announce promotions, so they're listed in [promotions.json](promotions.json), which StreamTally reads when it opens or refreshes. Days are in your Mac's time zone, and `off` is the percent taken off the commission.
 

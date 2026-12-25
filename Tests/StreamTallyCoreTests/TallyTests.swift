@@ -182,15 +182,6 @@ final class TallyTests: XCTestCase {
         XCTAssertNil(Promotions.read(Data("404: Not Found".utf8)))
     }
 
-    func testRatePeriods() {
-        let ny = TimeZone(identifier: "America/New_York")!
-        func period(_ s: String) -> Int { Commission.period(ISO8601DateFormatter().date(from: s)!, ny) }
-        XCTAssertEqual(period("2026-09-21T00:00:00-04:00"), 0)
-        XCTAssertEqual(period("2026-12-13T23:59:00-05:00"), 2)
-        XCTAssertEqual(period("2026-12-14T00:00:00-05:00"), 3)
-        XCTAssertEqual(period("2027-01-11T00:00:00-05:00"), 4)
-    }
-
     func testNames() {
         XCTAssertEqual(Tally.name("#7", ListOptions()).title, "#7")
         XCTAssertEqual(Tally.name("  Two   spaces ", ListOptions()).title, "Two spaces")

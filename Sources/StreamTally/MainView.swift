@@ -258,7 +258,7 @@ struct ReportView: View {
 
     private var afterNote: String {
         let r = report
-        if r.isEstimate { return "Whatnot is still working out this show" }
+        if r.isEstimate { return "Until Whatnot's own number is ready" }
         if r.charges.total == 0 { return "From Whatnot" }
         return "Whatnot's \(dollars(r.earnings, r.currency)) minus \(dollars(r.charges.total, r.currency)) shipping charges"
     }
@@ -276,9 +276,6 @@ struct ReportView: View {
             notes.append("Expecting \(cost) for \(plural(r.charges.expected.count, "signature")), not in Whatnot's report yet")
         }
         if let why = r.charges.problem { notes.append("Couldn't check Whatnot's shipping charges: \(why)") }
-        if r.isEstimate, !r.commission.fixed, let show = m.show, m.rateMayHaveChanged(show), m.activity == nil {
-            notes.append("Your commission rate may have changed since your last finished show")
-        }
         if r.mismatch { notes.append("The items listed add up to \(dollars(r.orderTotal, r.currency)); the totals are Whatnot's own") }
         return notes.joined(separator: "  •  ")
     }

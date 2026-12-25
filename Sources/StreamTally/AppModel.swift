@@ -107,12 +107,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Whether Whatnot has set the seller's rate again since the show it was learned from.
-    func rateMayHaveChanged(_ show: Show) -> Bool {
-        guard let from = shows.first(where: { $0.id == learnedFrom }) else { return learnedCommission.isEmpty }
-        return Commission.period(from.start) != Commission.period(show.start)
-    }
-
     // MARK: connecting
 
     private func use(_ api: WhatnotAPI) {
@@ -213,6 +207,7 @@ final class AppModel: ObservableObject {
         guard let api, let show else { report = nil; return }
         if let done = opened[show.id], !show.isLive {
             report = done
+            if done.isEstimate { task = Task { await waitForTotals(show, api, first: 0) } }
             return
         }
         report = nil
@@ -224,7 +219,27 @@ final class AppModel: ObservableObject {
                 if Task.isCancelled { return }
                 reportError = error.localizedDescription
             }
-            if !Task.isCancelled { activity = nil }
+            if Task.isCancelled { return }
+            activity = nil
+            if reportError == nil { await waitForTotals(show, api) }
+        }
+    }
+
+    /// Whatnot's API has no totals until a while after a show ends. Asks again every few
+    /// minutes while the show is open, and swaps its numbers in for the estimate.
+    private func waitForTotals(_ show: Show, _ api: WhatnotAPI, first: Double = 180) async {
+        var pause = first
+        while report?.isEstimate == true, !show.isLive {
+            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            if Task.isCancelled { return }
+            pause = 180
+            guard let a = try? await api.analytics(show: show.id), !Task.isCancelled else { continue }
+            if a.calculation_status == "WILL_NOT_BE_CALCULATED" { return }
+            guard a.totals != nil, selection == show.id else { continue }
+            report?.analytics = a
+            if let orders = report?.orders { learn(orders, a, show) }
+            opened[show.id] = report
+            notice = "Whatnot's own numbers are in for this show"
         }
     }
 
