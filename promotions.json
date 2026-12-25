@@ -1,0 +1,11 @@
+{
+  "promotions": [
+    {
+      "name": "50% off commission",
+      "from": "2026-12-24",
+      "through": "2026-12-26",
+      "off": 50,
+      "source": "https://help.whatnot.com/hc/en-us/articles/51158975907341-50-Off-Commission-December-24-26-FAQs"
+    }
+  ]
+}

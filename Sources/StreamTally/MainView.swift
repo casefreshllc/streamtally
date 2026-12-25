@@ -5,6 +5,7 @@ func dollars(_ d: Decimal, _ currency: String) -> String { d.formatted(.currency
 
 struct MainView: View {
     @EnvironmentObject var m: AppModel
+    @State private var settingCommission = false
 
     var body: some View {
         NavigationSplitView {
@@ -21,6 +22,12 @@ struct MainView: View {
                     Button { m.saveToFolder() } label: { Label("Save to Exports Folder", systemImage: "tray.and.arrow.down") }
                         .help("Save the spreadsheet in Documents/StreamTally Exports, without asking where")
                         .disabled(m.report == nil || m.activity != nil)
+                    Button { settingCommission = true } label: { Label("Commission", systemImage: "percent") }
+                        .help("Set the commission for this show, while its fees are an estimate")
+                        .disabled(m.report?.isEstimate != true)
+                        .popover(isPresented: $settingCommission) {
+                            if let show = m.show { ShowCommission(show: show).environmentObject(m) }
+                        }
                     Button { m.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .help("Get the latest sales from Whatnot")
                         .disabled(!m.connected)
@@ -118,6 +125,44 @@ struct Tile: View {
     }
 }
 
+func percent(_ d: Decimal) -> String { d.formatted(.percent.precision(.fractionLength(0...3))) }
+
+/// Sets the commission for one show, for when Whatnot charged something out of the ordinary.
+struct ShowCommission: View {
+    @EnvironmentObject var m: AppModel
+    let show: Show
+    @State private var value = 0.0
+
+    private var own: Binding<Bool> {
+        Binding(get: { m.showCommissions[show.id] != nil },
+                set: { m.showCommissions[show.id] = $0 ? value : nil })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Commission for this show").font(.headline)
+            Picker("", selection: own) {
+                Text("Automatic").tag(false)
+                Text("Set it myself").tag(true)
+            }
+            .pickerStyle(.radioGroup).labelsHidden()
+            if m.showCommissions[show.id] != nil {
+                HStack {
+                    TextField("", value: $value, format: .number.precision(.fractionLength(0...3)))
+                        .textFieldStyle(.roundedBorder).frame(width: 70)
+                    Text("%")
+                }
+            }
+            Text("Automatic is your normal rate (\(percent(m.normalCommission))), less any Whatnot promotion when each item sold. "
+                 + "Once Whatnot finishes the show, its own numbers are used instead.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16).frame(width: 280)
+        .onAppear { value = m.showCommissions[show.id] ?? NSDecimalNumber(decimal: m.normalCommission * 100).doubleValue }
+        .onChange(of: value) { if m.showCommissions[show.id] != nil { m.showCommissions[show.id] = min(max(value, 0), 100) } }
+    }
+}
+
 struct ReportView: View {
     @EnvironmentObject var m: AppModel
     let report: Report
@@ -203,7 +248,12 @@ struct ReportView: View {
         var shipping = r.shipping > 0 ? " + \(dollars(r.shipping, r.currency)) giveaway shipping" : ""
         if r.charges.total != 0 { shipping += " + \(dollars(r.charges.total, r.currency)) shipping charges" }
         if !r.isEstimate { return shipping.isEmpty ? "\(share) of sales" : "\(share) of sales, with\(shipping.dropFirst(2))" }
-        return "\(r.commission.formatted(.percent.precision(.fractionLength(0...2)))) commission + processing\(shipping)"
+        // Usually one rate, but a show can run into or out of a promotion.
+        let times = r.sold.map(\.created_at)
+        let rates = Set(times.map { r.commission.rate(at: $0) }).sorted(by: >).map(percent)
+        let names = Set(times.compactMap { r.commission.promotion(at: $0)?.name }).sorted()
+        let promo = names.isEmpty ? "" : " (\(names.joined(separator: ", ")))"
+        return "\(rates.joined(separator: " and ")) commission\(promo) + processing\(shipping)"
     }
 
     private var afterNote: String {
@@ -226,6 +276,9 @@ struct ReportView: View {
             notes.append("Expecting \(cost) for \(plural(r.charges.expected.count, "signature")), not in Whatnot's report yet")
         }
         if let why = r.charges.problem { notes.append("Couldn't check Whatnot's shipping charges: \(why)") }
+        if r.isEstimate, !r.commission.fixed, let show = m.show, m.rateMayHaveChanged(show), m.activity == nil {
+            notes.append("Your commission rate may have changed since your last finished show")
+        }
         if r.mismatch { notes.append("The items listed add up to \(dollars(r.orderTotal, r.currency)); the totals are Whatnot's own") }
         return notes.joined(separator: "  •  ")
     }

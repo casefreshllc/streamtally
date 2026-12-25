@@ -68,7 +68,7 @@ struct SettingsView: View {
                     TextField("Commission %", value: $m.commissionPercent, format: .number.precision(.fractionLength(0...2)))
                 }
                 Text("Only used until Whatnot finishes a show's numbers. Automatic uses the rate Whatnot charged on "
-                     + "your latest finished show. Payment processing (2.9% + 30¢ per order) is added to it.")
+                     + "your latest finished show, less any Whatnot promotion when each item sold. Custom is used for every show as it is. Payment processing (2.9% + 30¢ per order) is added to it.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Whatnot account") {
@@ -96,7 +96,6 @@ struct SettingsView: View {
     }
 
     private var automatic: String {
-        let rate = Decimal(string: m.learnedCommission, locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
-        return rate.formatted(.percent.precision(.fractionLength(0...2)))
+        percent(m.normalCommission)
     }
 }

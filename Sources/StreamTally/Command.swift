@@ -124,14 +124,20 @@ enum Command {
         }
     }
 
+    /// Commissions set for one show, saved as percentages.
+    static func shows(_ saved: UserDefaults) -> [String: Decimal] {
+        (saved.dictionary(forKey: "showCommissions") as? [String: Double] ?? [:]).mapValues { rounded(Decimal($0) / 100, 5) }
+    }
+
     /// The commission for estimates: the one set in Settings, else the one learned from a
     /// finished show, else Whatnot's standard rate. The same as the app uses.
-    static func commission(_ saved: UserDefaults) -> Decimal {
+    static func commission(_ saved: UserDefaults) -> Commission {
         if saved.bool(forKey: "customCommission") {
             let percent = saved.object(forKey: "commissionPercent") as? Double ?? 8
-            return rounded(Decimal(percent) / 100, 5)
+            return Commission(rounded(Decimal(percent) / 100, 5), fixed: true, shows: shows(saved))
         }
-        return Decimal(string: saved.string(forKey: "learnedCommission") ?? "",
-                       locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
+        let rate = Decimal(string: saved.string(forKey: "normalCommission") ?? "",
+                           locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
+        return Commission(rate, promotions: Promotions.known(), shows: shows(saved))
     }
 }

@@ -21,8 +21,12 @@ final class AppModel: ObservableObject {
     @AppStorage("countPacks") var countPacks = false
     @AppStorage("customCommission") var customCommission = false
     @AppStorage("commissionPercent") var commissionPercent = 8.0
-    @AppStorage("learnedCommission") var learnedCommission = ""     // e.g. "0.075"
-    @AppStorage("learnedFrom") var learnedFrom = ""                 // the show it came from
+    @AppStorage("normalCommission") var learnedCommission = ""      // e.g. "0.075", without promotions
+    @AppStorage("normalCommissionFrom") var learnedFrom = ""        // the show it came from
+    @Published var promotions = Promotions.known()
+    @Published var showCommissions = UserDefaults.standard.dictionary(forKey: "showCommissions") as? [String: Double] ?? [:] {
+        didSet { UserDefaults.standard.set(showCommissions, forKey: "showCommissions"); commissionChanged() }
+    }
     @AppStorage("answerRequests") var answerRequests = true          // see Requests in StreamTallyCore
 
     let demo = ProcessInfo.processInfo.environment["STREAMTALLY_DEMO"] != nil
@@ -42,6 +46,7 @@ final class AppModel: ObservableObject {
         } else {
             connecting = true
         }
+        if !demo { Task { await loadPromotions() } }
         if !demo || !(ProcessInfo.processInfo.environment["STREAMTALLY_EXPORTS_DIR"] ?? "").isEmpty { startRequests() }
     }
 
@@ -83,9 +88,29 @@ final class AppModel: ObservableObject {
     var show: Show? { shows.first { $0.id == selection } }
     var options: ListOptions { ListOptions(groupNumbered: groupNumbered, countPacks: countPacks) }
 
-    var commission: Decimal {
-        if customCommission { return rounded(Decimal(commissionPercent) / 100, 5) }
-        return Decimal(string: learnedCommission, locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
+    /// The account's normal rate, as learned.
+    var normalCommission: Decimal {
+        Decimal(string: learnedCommission, locale: Locale(identifier: "en_US_POSIX")) ?? Fees.standardCommission
+    }
+
+    var commission: Commission {
+        let shows = showCommissions.mapValues { rounded(Decimal($0) / 100, 5) }
+        if customCommission { return Commission(rounded(Decimal(commissionPercent) / 100, 5), fixed: true, shows: shows) }
+        return Commission(normalCommission, promotions: promotions, shows: shows)
+    }
+
+    private func loadPromotions() async {
+        let list = await Promotions.latest()
+        if list != promotions {
+            promotions = list
+            commissionChanged()
+        }
+    }
+
+    /// Whether Whatnot has set the seller's rate again since the show it was learned from.
+    func rateMayHaveChanged(_ show: Show) -> Bool {
+        guard let from = shows.first(where: { $0.id == learnedFrom }) else { return learnedCommission.isEmpty }
+        return Commission.period(from.start) != Commission.period(show.start)
     }
 
     // MARK: connecting
@@ -175,6 +200,7 @@ final class AppModel: ObservableObject {
         guard let api else { return }
         history = OrderHistory(api: api)
         opened = [:]
+        if !demo { Task { await loadPromotions() } }
         loadShows()
         open()
     }
@@ -219,7 +245,7 @@ final class AppModel: ObservableObject {
         }
         try Task.checkCancellation()
         // The totals are known now; what each order was takes a little longer.
-        report = Report(orders: orders, analytics: analytics, commission: commission)
+        report = Report(orders: orders, analytics: analytics, commission: commission.on(show.id))
         if let analytics { learn(orders, analytics, show) }
 
         let wanted = orders.filter { $0.state == .paid }.map(\.id)
@@ -245,15 +271,17 @@ final class AppModel: ObservableObject {
             activity = "Checking your current commission rate…"
             try await learnFromLatest(api, history)
             try Task.checkCancellation()
-            report?.commission = commission
+            report?.commission = commission.on(show.id)
         }
         opened[show.id] = report
     }
 
     /// Remember the commission from this show, if it's the newest one looked at so far.
     private func learn(_ orders: [Order], _ a: ShowAnalytics, _ show: Show) {
-        guard let rate = Fees.learnCommission(orders, a) else { return }
+        guard let rate = Fees.learnCommission(orders, a, promotions: Commission(0, promotions: promotions)) else { return }
         let from = shows.first { $0.id == learnedFrom }
+        // A sudden big drop is a promotion that isn't on the list, not the seller's normal rate.
+        if let from, show.start.timeIntervalSince(from.start) < 28 * 86400, rate < normalCommission * 7 / 10 { return }
         if from == nil || show.start >= from!.start {
             learnedCommission = "\(rate)"
             learnedFrom = show.id
@@ -267,12 +295,12 @@ final class AppModel: ObservableObject {
             guard a.totals != nil else { continue }
             if s.id == learnedFrom { return }
             let orders = try await history.orders(show: s) { _ in }
-            if Fees.learnCommission(orders, a) != nil { learn(orders, a, s); return }
+            if Fees.learnCommission(orders, a, promotions: Commission(0, promotions: promotions)) != nil { learn(orders, a, s); return }
         }
     }
 
     func commissionChanged() {
-        report?.commission = commission
+        if let id = selection { report?.commission = commission.on(id) }
         opened = [:]
     }
 

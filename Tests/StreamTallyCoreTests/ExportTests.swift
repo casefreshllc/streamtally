@@ -29,7 +29,7 @@ final class ExportTests: XCTestCase {
     func testSavedSpreadsheetMatchesTheExport() async throws {
         let api = Demo.api()
         let show = try await api.shows(status: "ended").data[0]
-        let report = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.08"))
+        let report = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: Commission(dec("0.08")))
         XCTAssertEqual(report.itemsLoaded, report.itemsTotal)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

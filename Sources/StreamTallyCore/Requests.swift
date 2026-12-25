@@ -91,7 +91,7 @@ public enum Requests {
 
     /// Does one request: finds the show, saves its spreadsheet into `exports`, and returns
     /// what to write back.
-    public static func answer(_ request: Request, api: WhatnotAPI, items: ItemStore, commission: Decimal,
+    public static func answer(_ request: Request, api: WhatnotAPI, items: ItemStore, commission: Commission,
                               exports: URL = Export.folder, timeZone: TimeZone = .current) async -> Response {
         do {
             let show: Show

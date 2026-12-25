@@ -23,7 +23,7 @@ final class RequestsTests: XCTestCase {
         XCTAssertEqual(request.options, ListOptions(groupNumbered: true, countPacks: true))
 
         let response = await Requests.answer(request, api: Demo.api(), items: ItemStore(file: nil),
-                                             commission: dec("0.08"), exports: exports, timeZone: utc)
+                                             commission: Commission(dec("0.08")), exports: exports, timeZone: utc)
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertEqual(response.salesBeforeFees, "547.00")
         XCTAssertEqual(response.estimate, true)
@@ -41,11 +41,11 @@ final class RequestsTests: XCTestCase {
 
     func testUnclearRequestsAreAnswered() async throws {
         let several = await Requests.answer(Requests.Request(show: "i"), api: Demo.api(), items: ItemStore(file: nil),
-                                            commission: dec("0.08"), exports: try temp())
+                                            commission: Commission(dec("0.08")), exports: try temp())
         XCTAssertFalse(several.ok)
         XCTAssertEqual(several.matches?.count, 2)
         let none = await Requests.answer(Requests.Request(show: "nothing like this"), api: Demo.api(),
-                                         items: ItemStore(file: nil), commission: dec("0.08"), exports: try temp())
+                                         items: ItemStore(file: nil), commission: Commission(dec("0.08")), exports: try temp())
         XCTAssertFalse(none.ok)
         XCTAssertNil(none.matches)
 

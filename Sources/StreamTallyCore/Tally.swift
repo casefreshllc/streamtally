@@ -19,22 +19,25 @@ public enum Fees {
     /// 2.9% of everything the buyer pays (with shipping and tax) + 30¢, per order.
     static func processing(_ o: Order) -> Decimal { rounded(o.gross * processingRate + processingFlat) }
 
-    public static func estimate(_ sales: [Order], commission: Decimal) -> Decimal {
+    public static func estimate(_ sales: [Order], commission: Commission) -> Decimal {
         sales.reduce(0) { sum, o in
             let price = o.amounts.subtotal.amount
-            return price > 0 ? sum + rounded(price * commission) + processing(o) : sum
+            return price > 0 ? sum + rounded(price * commission.rate(at: o.created_at)) + processing(o) : sum
         }
     }
 
     /// The commission rate Whatnot really charged on a finished show (it goes down as sales go
-    /// up, so it isn't the same for everyone or every month), to the nearest 0.25%.
-    public static func learnCommission(_ orders: [Order], _ a: ShowAnalytics) -> Decimal? {
+    /// up, so it isn't the same for everyone or every month), to the nearest 0.25%. This is the
+    /// normal rate: what `promotions` took off is put back.
+    public static func learnCommission(_ orders: [Order], _ a: ShowAnalytics, promotions: Commission = Commission(0)) -> Decimal? {
         guard let t = a.totals, t.sales > 0 else { return nil }
         let sales = orders.filter { $0.state == .paid && $0.amounts.subtotal.amount > 0 }
         guard sales.reduce(Decimal(0), { $0 + $1.amounts.subtotal.amount }) == t.sales else { return nil }
         let giveaways = abs(a.giveaway_spend?.amount ?? 0)
         let left = t.sales - t.earnings - giveaways - sales.reduce(Decimal(0)) { $0 + processing($1) }
-        let rate = rounded(left / t.sales * 400, 0) / 400
+        let charged = sales.reduce(Decimal(0)) { $0 + $1.amounts.subtotal.amount * promotions.share(at: $1.created_at) }
+        guard charged > 0 else { return nil }
+        let rate = rounded(left / charged * 400, 0) / 400
         return rate >= dec("0.02") && rate <= dec("0.12") ? rate : nil
     }
 }
@@ -121,14 +124,14 @@ public struct Report {
     public var orders: [Order]
     public var items: [String: [OrderItem]] = [:]
     public var analytics: ShowAnalytics?
-    public var commission: Decimal
+    public var commission: Commission
     /// What the seller pays on shipments, by shipment id (see Shipment).
     /// Only used for an estimate: Whatnot's own earnings already have it taken off.
     public var shippingCosts: [String: Decimal]?
     /// Signatures and label corrections. Never in Whatnot's own earnings.
     public var charges = ShippingCharges()
 
-    public init(orders: [Order], analytics: ShowAnalytics?, commission: Decimal) {
+    public init(orders: [Order], analytics: ShowAnalytics?, commission: Commission) {
         self.orders = orders
         self.analytics = analytics
         self.commission = commission

@@ -107,7 +107,7 @@ public enum Export {
 
     /// Everything StreamTally shows for one show, with every order's items loaded.
     /// `progress` gets short lines about what it's doing.
-    public static func report(for show: Show, api: WhatnotAPI, items: ItemStore, commission: Decimal, now: Date = Date(),
+    public static func report(for show: Show, api: WhatnotAPI, items: ItemStore, commission: Commission, now: Date = Date(),
                               progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Report {
         var analytics: ShowAnalytics?
         do {
@@ -117,7 +117,7 @@ public enum Export {
         let orders = try await OrderHistory(api: api).orders(show: show) { date in
             progress("Finding this show's orders… back to \(stamp(date, "yyyy-MM-dd", .current))")
         }
-        var report = Report(orders: orders, analytics: analytics, commission: commission)
+        var report = Report(orders: orders, analytics: analytics, commission: commission.on(show.id))
         let wanted = orders.filter { $0.state == .paid }.map(\.id)
         progress("Checking shipping charges…")
         let shipments = try await api.recentShipments(show, estimate: report.isEstimate, now: now)

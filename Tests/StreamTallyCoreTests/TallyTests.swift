@@ -17,11 +17,11 @@ final class TallyTests: XCTestCase {
         let (_, orders, _, a) = try await load(1)
         XCTAssertEqual(orders.count, 3)
         XCTAssertEqual(Fees.learnCommission(orders, a), dec("0.075"))
-        let estimate = Report(orders: orders, analytics: nil, commission: dec("0.075"))
+        let estimate = Report(orders: orders, analytics: nil, commission: Commission(dec("0.075")))
         XCTAssertEqual(estimate.before, 18)
         XCTAssertEqual(estimate.after, dec("15.02"))
         XCTAssertTrue(estimate.isEstimate)
-        let final = Report(orders: orders, analytics: a, commission: dec("0.08"))
+        let final = Report(orders: orders, analytics: a, commission: Commission(dec("0.08")))
         XCTAssertFalse(final.isEstimate)
         XCTAssertEqual(final.after, dec("15.02"))
         XCTAssertFalse(final.mismatch)
@@ -29,7 +29,7 @@ final class TallyTests: XCTestCase {
 
     func testOnlyPaidSalesFromThisShowCount() async throws {
         let (_, orders, items, a) = try await load(0)
-        var r = Report(orders: orders, analytics: a, commission: dec("0.075"))
+        var r = Report(orders: orders, analytics: a, commission: Commission(dec("0.075")))
         r.items = items
         XCTAssertEqual(orders.count, 10)
         XCTAssertEqual(r.sold.count, 7)
@@ -42,7 +42,7 @@ final class TallyTests: XCTestCase {
 
     func testItemsAreGrouped() async throws {
         let (show, orders, items, a) = try await load(0)
-        let r = Report(orders: orders, analytics: a, commission: dec("0.08"))
+        let r = Report(orders: orders, analytics: a, commission: Commission(dec("0.08")))
         let lines = Tally.lines(r.sold, items: items, options: ListOptions())
         XCTAssertEqual(lines.map(\.quantity), [6, 3, 1, 1])
         XCTAssertEqual(lines[0].sales, 330)
@@ -69,12 +69,12 @@ final class TallyTests: XCTestCase {
     func testGiveawayShippingComesOffTheEstimate() async throws {
         let api = Demo.api()
         let shows = try await api.shows(status: "ended").data
-        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: Commission(dec("0.075")), now: later)
         XCTAssertEqual(r.shipping, dec("1.56"))
         XCTAssertEqual(r.earnings, dec("484.41"))
         XCTAssertEqual(r.fees, r.before - r.after)
         // Whatnot's own earnings already have it taken off.
-        let done = try await Export.report(for: shows[1], api: api, items: ItemStore(file: nil), commission: dec("0.08"), now: later)
+        let done = try await Export.report(for: shows[1], api: api, items: ItemStore(file: nil), commission: Commission(dec("0.08")), now: later)
         XCTAssertNil(done.shippingCosts)
         XCTAssertEqual(done.after, dec("15.02"))
     }
@@ -87,7 +87,7 @@ final class TallyTests: XCTestCase {
             return try await Demo.transport(req)
         }
         let show = try await api.shows(status: "ended").data[0]
-        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: Commission(dec("0.075")), now: later)
         XCTAssertNil(r.shippingCosts)
         XCTAssertEqual(r.earnings, dec("485.97"))
         XCTAssertEqual(r.charges.charged.count, 1)          // the report still works
@@ -97,14 +97,14 @@ final class TallyTests: XCTestCase {
     func testShippingChargesComeOff() async throws {
         let api = Demo.api()
         let shows = try await api.shows(status: "ended").data
-        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: Commission(dec("0.075")), now: later)
         XCTAssertEqual(r.charges.charged.map(\.shipment), ["7100"])     // not the other show's
         XCTAssertEqual(r.charges.expected, [])                         // too long ago to still be coming
         XCTAssertEqual(r.after, dec("480.05"))
         XCTAssertTrue(Tally.csv(shows[0], r, sold: [], giveaways: []).contains("\"Shipping charges (included in fees)\",,,,4.36"))
 
         // The day after, a signature that isn't in the report yet is expected.
-        let soon = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"),
+        let soon = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: Commission(dec("0.075")),
                                            now: Demo.t0.addingTimeInterval(86400))
         XCTAssertEqual(soon.charges.expected.map(\.shipment), ["7106"])
         XCTAssertEqual(soon.after, dec("475.69"))
@@ -119,7 +119,7 @@ final class TallyTests: XCTestCase {
             return try await Demo.transport(req)
         }
         let show = try await api.shows(status: "ended").data[1]
-        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: Commission(dec("0.075")), now: later)
         XCTAssertEqual(r.after, dec("15.02"))
         XCTAssertEqual(r.charges.problem, Charges.missingPermission)
     }
@@ -140,6 +140,55 @@ final class TallyTests: XCTestCase {
         XCTAssertNil(before["108"]?.first?.shipment_id)
         let after = try await store.load(["108"], api: Demo.api(), withShipments: true) { _ in }
         XCTAssertEqual(after["108"]?.first?.shipment_id, "7108")
+    }
+
+    /// The same real show, had it been on a half-off day: 7.5% becomes 3.75%, processing stays.
+    func testPromotionIsTakenOffEachOrder() async throws {
+        let utc = TimeZone(identifier: "UTC")!
+        let (_, orders, _, _) = try await load(1)
+        let day = Export.stamp(orders[0].created_at, "yyyy-MM-dd", utc)
+        let half = [Promotion(name: "Half off", from: day, through: day, off: 50)]
+        let promo = Commission(dec("0.075"), promotions: half, timeZone: utc)
+        XCTAssertEqual(Report(orders: orders, analytics: nil, commission: promo).after, dec("15.70"))
+
+        // A finished half-off show still gives the normal rate for the next ones.
+        let done = ShowAnalytics(calculation_status: "GENERATED", sales: Money(18), estimated_earnings: Money(dec("15.70")),
+                                 giveaway_spend: Money(0))
+        XCTAssertEqual(Fees.learnCommission(orders, done, promotions: promo), dec("0.075"))
+
+        // Set by hand for the show: used as it is.
+        var own = promo
+        own.shows = ["this": dec("0.05")]
+        XCTAssertEqual(own.on("this").rate(at: orders[0].created_at), dec("0.05"))
+        XCTAssertEqual(own.on("other").rate(at: orders[0].created_at), dec("0.0375"))
+    }
+
+    func testPromotionDaysAreTheSellers() {
+        let c = Commission(dec("0.08"), promotions: Promotions.builtIn, timeZone: TimeZone(identifier: "America/New_York")!)
+        func at(_ s: String) -> Decimal { c.rate(at: ISO8601DateFormatter().date(from: s)!) }
+        XCTAssertEqual(at("2026-12-23T23:59:59-05:00"), dec("0.08"))
+        XCTAssertEqual(at("2026-12-24T00:00:00-05:00"), dec("0.04"))
+        XCTAssertEqual(at("2026-12-26T23:59:59-05:00"), dec("0.04"))
+        XCTAssertEqual(at("2026-12-27T00:00:00-05:00"), dec("0.08"))
+    }
+
+    func testPromotionsFile() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("promotions.json")
+        let list = try XCTUnwrap(Promotions.read(Data(contentsOf: file)))
+        for p in Promotions.builtIn {
+            XCTAssertTrue(list.contains { $0.from == p.from && $0.through == p.through && $0.off == p.off })
+        }
+        XCTAssertNil(Promotions.read(Data("404: Not Found".utf8)))
+    }
+
+    func testRatePeriods() {
+        let ny = TimeZone(identifier: "America/New_York")!
+        func period(_ s: String) -> Int { Commission.period(ISO8601DateFormatter().date(from: s)!, ny) }
+        XCTAssertEqual(period("2026-09-21T00:00:00-04:00"), 0)
+        XCTAssertEqual(period("2026-12-13T23:59:00-05:00"), 2)
+        XCTAssertEqual(period("2026-12-14T00:00:00-05:00"), 3)
+        XCTAssertEqual(period("2027-01-11T00:00:00-05:00"), 4)
     }
 
     func testNames() {
