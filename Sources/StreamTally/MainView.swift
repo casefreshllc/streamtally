@@ -141,7 +141,7 @@ struct ReportView: View {
                 Tile(title: r.isEstimate ? "Fees (estimate)" : "Fees", value: dollars(r.fees, cur), note: feeNote)
                 Tile(title: r.isEstimate ? "After fees (estimate)" : "Sales after fees",
                      value: dollars(r.after, cur),
-                     note: r.isEstimate ? "Whatnot is still working out this show" : "From Whatnot", color: .green)
+                     note: afterNote, color: .green)
                 Tile(title: "Items sold",
                      value: r.itemsLoaded < r.itemsTotal ? "…" : sold.reduce(0) { $0 + $1.quantity }.formatted(),
                      note: plural(r.sold.count, "order"))
@@ -189,7 +189,7 @@ struct ReportView: View {
                     Text(n)
                 }
                 Spacer()
-                Text(leftOut)
+                Text(leftOut).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             }
             .font(.caption).foregroundStyle(.secondary).frame(minHeight: 16)
         }
@@ -200,9 +200,17 @@ struct ReportView: View {
         let r = report
         guard r.before > 0 else { return " " }
         let share = (r.fees / r.before).formatted(.percent.precision(.fractionLength(1)))
-        let shipping = r.shipping > 0 ? " + \(dollars(r.shipping, r.currency)) giveaway shipping" : ""
+        var shipping = r.shipping > 0 ? " + \(dollars(r.shipping, r.currency)) giveaway shipping" : ""
+        if r.charges.total != 0 { shipping += " + \(dollars(r.charges.total, r.currency)) shipping charges" }
         if !r.isEstimate { return shipping.isEmpty ? "\(share) of sales" : "\(share) of sales, with\(shipping.dropFirst(2))" }
         return "\(r.commission.formatted(.percent.precision(.fractionLength(0...2)))) commission + processing\(shipping)"
+    }
+
+    private var afterNote: String {
+        let r = report
+        if r.isEstimate { return "Whatnot is still working out this show" }
+        if r.charges.total == 0 { return "From Whatnot" }
+        return "Whatnot's \(dollars(r.earnings, r.currency)) minus \(dollars(r.charges.total, r.currency)) shipping charges"
     }
 
     private var leftOut: String {
@@ -213,6 +221,11 @@ struct ReportView: View {
         if r.isEstimate && r.shippingCosts == nil && m.activity == nil && !r.giveaways.isEmpty {
             notes.append("Giveaway shipping isn't included: your token can't read shipments")
         }
+        if !r.charges.expected.isEmpty {
+            let cost = dollars(r.charges.expected.reduce(0) { $0 + $1.amount }, r.currency)
+            notes.append("Expecting \(cost) for \(plural(r.charges.expected.count, "signature")), not in Whatnot's report yet")
+        }
+        if let why = r.charges.problem { notes.append("Couldn't check Whatnot's shipping charges: \(why)") }
         if r.mismatch { notes.append("The items listed add up to \(dollars(r.orderTotal, r.currency)); the totals are Whatnot's own") }
         return notes.joined(separator: "  •  ")
     }

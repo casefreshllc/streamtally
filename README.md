@@ -14,7 +14,7 @@ Needs macOS 14 or newer, on Apple Silicon or Intel.
 
 1. Download the .dmg from [Releases](../../releases/latest), open it and drag StreamTally into Applications.
 2. The first time, macOS blocks it because it isn't from the App Store. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-3. In [Whatnot's developer dashboard](https://www.whatnot.com/dashboard/developer?tab=tokens), create a personal access token with **read** access to **orders**, **shows**, **shipments** and **reports**, and paste it into StreamTally. It's kept in your Mac's Keychain.
+3. In [Whatnot's developer dashboard](https://www.whatnot.com/dashboard/developer?tab=tokens), create a personal access token with **read** access to **orders**, **shows** and **shipments**, and **write** access to **reports** (Whatnot asks for "write" to make a report; StreamTally never changes anything), and paste it into StreamTally. It's kept in your Mac's Keychain.
 
 ## 1-click updates
 
@@ -46,6 +46,10 @@ Within a few seconds StreamTally saves that show's spreadsheet into Documents/St
 ## Where "after fees" comes from
 
 Once Whatnot has finished a show's numbers, StreamTally shows Whatnot's own estimated earnings. Until then the amount is marked **estimate**: your commission plus payment processing (2.9% + 30¢ per order, on the price with shipping and tax). The commission is the one Whatnot charged on your latest finished show, or one you set in Settings. What giveaways cost you to ship is taken off too, from the cost Whatnot lists on each shipment. That needs a token that can read **shipments**; without it, StreamTally says the estimate leaves shipping out.
+
+### Shipping charges
+
+Whatnot charges some shipping costs to your balance later, such as a required signature or a package heavier than its label, and leaves them out of a show's earnings. StreamTally takes them off, so "after fees" matches what you're really paid. The amounts come from Whatnot's own financial report, which names the show each charge belongs to. That report runs about a day behind, so until a signature's charge is in it, StreamTally uses Whatnot's published price (USPS $4.36, UPS $6.25) and says it's expecting it. Other charges show up once Whatnot lists them.
 
 ## Good to know
 

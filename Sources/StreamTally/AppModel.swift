@@ -223,14 +223,15 @@ final class AppModel: ObservableObject {
         if let analytics { learn(orders, analytics, show) }
 
         let wanted = orders.filter { $0.state == .paid }.map(\.id)
-        var costs: [String: Decimal]?
-        if analytics?.totals == nil {
-            activity = "Checking what giveaways cost to ship…"
-            costs = try await api.sellerShipping(since: show.start.addingTimeInterval(-24 * 3600))
-            try Task.checkCancellation()
-            report?.shippingCosts = costs
-        }
-        let all = try await items.load(wanted, api: api, withShipments: costs != nil) { found in
+        activity = "Checking shipping charges…"
+        let shipments = try await api.recentShipments(show, estimate: analytics?.totals == nil)
+        try Task.checkCancellation()
+        report?.use(shipments)
+        let charges = try await api.shippingCharges(show: show, orders: orders, shipments: shipments)
+        try Task.checkCancellation()
+        report?.charges = charges
+        let needShipments = report?.shippingCosts != nil
+        let all = try await items.load(wanted, api: api, withShipments: needShipments) { found in
             Task { @MainActor [weak self] in
                 guard let self, self.selection == show.id, found.count > (self.report?.items.count ?? 0) else { return }
                 self.report?.items = found

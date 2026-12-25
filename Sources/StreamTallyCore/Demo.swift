@@ -74,12 +74,18 @@ public enum Demo {
                           "giveaway_spend": NSNull()] as [String: Any])
         }
         if path == "/shipments" {                   // the two giveaways cost $0.78 each; 7999 is another show's
-            let made: [(String, String)] = [("7999", "5"), ("7109", "0.78"), ("7108", "0.78"), ("7100", "0")]
+            let made: [(String, String)] = [("7999", "5"), ("7109", "0.78"), ("7108", "0.78"), ("7106", "0"), ("7100", "0")]
             return (200, ["data": made.map { ["id": $0.0, "status": "created", "created_at": iso(t0.addingTimeInterval(3000)),
-                                              "seller_paid_shipping_cost": money($0.1)] as [String: Any] },
+                                              "seller_paid_shipping_cost": money($0.1), "signature_required": ["7100", "7106", "7999"].contains($0.0),
+                                              "tracking": ["carrier": "usps"]] as [String: Any] },
                           "next_cursor": NSNull()] as [String: Any])
         }
+        if path == "/reports" { return (201, ["id": "r1", "status": "pending", "report_url": NSNull()] as [String: Any]) }
+        if path == "/reports/r1" { return (200, ["id": "r1", "status": "completed", "report_url": "https://demo.invalid/report.csv"]) }
         let bits = path.split(separator: "/")
+        if bits.count == 3, bits[0] == "shipments" {        // shipment 7100 holds order 100, and so on
+            return (200, ["data": [["id": "1", "order_id": String(bits[1].dropFirst())]], "next_cursor": NSNull()] as [String: Any])
+        }
         if bits.count == 3, bits[0] == "orders", let id = Int(bits[1]) {
             let s = id >= 100 ? sales[id - 100] : ("", "", "Single Booster", 1, id == 3 ? 16 : 1, "", "")
             return (200, ["data": [["id": "9\(id)", "order_id": "\(id)", "purchased_item": ["title": s.2, "sku": NSNull()],
@@ -89,7 +95,22 @@ public enum Demo {
         return (404, [String: Any]())
     }
 
+    /// The new show has one signature charge listed (7100); 7106's isn't in the report yet.
+    static let financialReport = """
+    transaction_completed_at_utc,transaction_type,transaction_message,listing_title,livestream_id,shipment_id,transaction_amount\r
+    2026-12-22 01:00:00,ORDER_EARNINGS,Sold,"Pack, ""Foil"" 🔥
+    second line",\(newShow),7100,190.55\r
+    2026-12-22 02:00:00,SHIPPING_CHARGE,Whatnot platform charge for shipping adjustment on Shipment #7100.,,\(newShow),7100,-4.36\r
+    2026-12-22 02:00:00,SHIPPING_CHARGE,Whatnot platform charge for shipping adjustment on Shipment #7999.,,another-show,7999,-4.36\r
+
+    """
+
     public static func transport(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.url!.host == "demo.invalid" {
+            let ok = request.value(forHTTPHeaderField: "Authorization") == nil     // the token must not be sent there
+            return (Data(financialReport.utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: ok ? 200 : 400, httpVersion: nil, headerFields: nil)!)
+        }
         let parts = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         let path = parts.path.replacingOccurrences(of: "/seller-api/rest/v2", with: "")
         let query = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
@@ -98,5 +119,5 @@ public enum Demo {
                 HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 
-    public static func api() -> WhatnotAPI { WhatnotAPI(token: "demo", perSecond: 0, transport: transport) }
+    public static func api() -> WhatnotAPI { WhatnotAPI(token: "demo", perSecond: 0, retryDelay: 0.01, transport: transport) }
 }

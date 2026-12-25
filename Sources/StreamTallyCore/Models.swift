@@ -105,7 +105,14 @@ public struct Shipment: Decodable {
     public var created_at: Date
     /// What the seller pays to ship it: giveaways, mostly. 0 when the buyer paid.
     public var seller_paid_shipping_cost: Money?
+    public var signature_required: Bool?
+    public var tracking: Tracking?
+
+    public struct Tracking: Decodable { public var carrier: String? }
+    public var isCancelled: Bool { (status ?? "").lowercased().contains("cancel") }
 }
+
+struct ShipmentItem: Decodable { var order_id: String? }
 
 public struct ShowAnalytics: Decodable {
     /// GENERATED, PENDING (still being worked out), NOT_ENDED or WILL_NOT_BE_CALCULATED.

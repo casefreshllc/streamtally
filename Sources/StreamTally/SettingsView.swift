@@ -13,7 +13,8 @@ struct ConnectView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Connect your Whatnot account").font(.title2.bold())
             Text("In Whatnot's developer dashboard, create a personal access token with **read** access to "
-                 + "**orders**, **shows**, **shipments** and **reports**, then paste it here. StreamTally only reads; it never changes anything.")
+                 + "**orders**, **shows** and **shipments**, and **write** access to **reports**, then paste it here. "
+                 + "Whatnot needs “write” to make the report that lists your shipping charges; StreamTally never changes anything.")
                 .fixedSize(horizontal: false, vertical: true)
             Link("Open the developer dashboard", destination: WhatnotAPI.tokenPage)
             SecureField("Personal access token", text: $token)

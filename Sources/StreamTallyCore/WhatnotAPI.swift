@@ -10,7 +10,8 @@ public struct WhatnotError: LocalizedError {
     }
 }
 
-/// Reads from Whatnot's Seller API. StreamTally never changes anything on the account.
+/// Reads from Whatnot's Seller API. The one thing StreamTally sends is a request for the
+/// financial report (see Charges.swift); it never changes anything on the account.
 public final class WhatnotAPI: @unchecked Sendable {
     public typealias Transport = (URLRequest) async throws -> (Data, HTTPURLResponse)
 
@@ -81,7 +82,7 @@ public final class WhatnotAPI: @unchecked Sendable {
         return d
     }()
 
-    func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
+    func get<T: Decodable>(_ path: String, _ query: [String: String] = [:], body: Data? = nil) async throws -> T {
         var parts = URLComponents(string: Self.base + path)!
         if !query.isEmpty {
             parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -90,6 +91,11 @@ public final class WhatnotAPI: @unchecked Sendable {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("StreamTally (Mac)", forHTTPHeaderField: "User-Agent")
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
 
         var attempt = 0
         while true {
@@ -157,10 +163,9 @@ public final class WhatnotAPI: @unchecked Sendable {
         return all
     }
 
-    /// What the seller pays on each shipment made since `date` (only those that cost anything),
-    /// by shipment id. nil when the token isn't allowed to read shipments.
-    public func sellerShipping(since date: Date) async throws -> [String: Decimal]? {
-        var costs: [String: Decimal] = [:], cursor: String?
+    /// Shipments made since `date`. nil when the token isn't allowed to read shipments.
+    public func shipments(since date: Date) async throws -> [Shipment]? {
+        var all: [Shipment] = [], cursor: String?
         repeat {
             var q = ["limit": "50", "reverse": "true"]
             q["cursor"] = cursor
@@ -168,13 +173,26 @@ public final class WhatnotAPI: @unchecked Sendable {
             do {
                 page = try await get("/shipments", q)
             } catch let e as WhatnotError where e.status == 403 { return nil }
-            for s in page.data where !(s.status ?? "").lowercased().contains("cancel") {
-                if let cost = s.seller_paid_shipping_cost?.amount, cost > 0 { costs[s.id] = cost }
-            }
+            all += page.data
             guard let oldest = page.data.last?.created_at, oldest >= date else { break }
             cursor = page.next_cursor
         } while cursor != nil
-        return costs
+        return all.filter { $0.created_at >= date }
+    }
+
+    func wait(_ seconds: Double) async throws { try await Task.sleep(nanoseconds: UInt64(seconds * retryDelay * 1_000_000_000)) }
+
+    /// Fetches a link Whatnot gave (a report). It's already signed, so the token isn't sent.
+    func download(_ link: URL) async throws -> Data {
+        let answer: (Data, HTTPURLResponse)
+        do {
+            answer = try await transport(URLRequest(url: link, timeoutInterval: 60))
+        } catch {
+            try Task.checkCancellation()
+            throw WhatnotError(message: "Whatnot's financial report couldn't be downloaded.")
+        }
+        guard answer.1.statusCode == 200 else { throw WhatnotError(message: "Whatnot's financial report couldn't be downloaded.") }
+        return answer.0
     }
 
     public func analytics(show id: String) async throws -> ShowAnalytics { try await get("/analytics/shows/\(id)") }

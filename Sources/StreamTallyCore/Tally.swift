@@ -108,7 +108,9 @@ public enum Tally {
         rows += giveaways.map { "\(q($0.title)),Giveaway,\($0.quantity),0.00,0.00" }
         rows += ["", "\(q("Show")),\(q(show.name))",
                  "\(q("Sales before fees")),,,,\(m(r.before))",
-                 "\(q("Fees" + (r.isEstimate ? " (estimate)" : ""))),,,,\(m(r.fees))",
+                 "\(q("Fees" + (r.isEstimate ? " (estimate)" : ""))),,,,\(m(r.fees))"]
+        if r.charges.total != 0 { rows.append("\(q("Shipping charges (included in fees)")),,,,\(m(r.charges.total))") }
+        rows += [
                  "\(q("Sales after fees" + (r.isEstimate ? " (estimate)" : ""))),,,,\(m(r.after))"]
         return rows.joined(separator: "\r\n") + "\r\n"
     }
@@ -120,9 +122,11 @@ public struct Report {
     public var items: [String: [OrderItem]] = [:]
     public var analytics: ShowAnalytics?
     public var commission: Decimal
-    /// What the seller pays on shipments, by shipment id (see WhatnotAPI.sellerShipping).
+    /// What the seller pays on shipments, by shipment id (see Shipment).
     /// Only used for an estimate: Whatnot's own earnings already have it taken off.
     public var shippingCosts: [String: Decimal]?
+    /// Signatures and label corrections. Never in Whatnot's own earnings.
+    public var charges = ShippingCharges()
 
     public init(orders: [Order], analytics: ShowAnalytics?, commission: Decimal) {
         self.orders = orders
@@ -141,8 +145,18 @@ public struct Report {
 
     public var isEstimate: Bool { analytics?.totals == nil }
     public var before: Decimal { analytics?.totals?.sales ?? orderTotal }
-    public var after: Decimal { analytics?.totals?.earnings ?? orderTotal - Fees.estimate(sold, commission: commission) - shipping }
+    /// After fees, before shipping charges: what Whatnot calls the show's earnings.
+    public var earnings: Decimal { analytics?.totals?.earnings ?? orderTotal - Fees.estimate(sold, commission: commission) - shipping }
+    public var after: Decimal { earnings - charges.total }
     public var fees: Decimal { before - after }
+
+    /// Uses these shipments' costs to the seller for an estimate.
+    public mutating func use(_ shipments: [Shipment]?) {
+        guard isEstimate, let shipments else { return }
+        shippingCosts = shipments.filter { !$0.isCancelled }.reduce(into: [:]) { costs, s in
+            if let cost = s.seller_paid_shipping_cost?.amount, cost > 0 { costs[s.id] = cost }
+        }
+    }
 
     /// What shipping giveaways cost the seller. It's part of `fees`.
     public var shipping: Decimal {

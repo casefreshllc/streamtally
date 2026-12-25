@@ -2,6 +2,8 @@ import XCTest
 @testable import StreamTallyCore
 
 final class TallyTests: XCTestCase {
+    let later = Demo.t0.addingTimeInterval(30 * 86400)
+
     func load(_ index: Int) async throws -> (Show, [Order], [String: [OrderItem]], ShowAnalytics) {
         let api = Demo.api()
         let show = try await api.shows(status: "ended").data[index]
@@ -67,12 +69,12 @@ final class TallyTests: XCTestCase {
     func testGiveawayShippingComesOffTheEstimate() async throws {
         let api = Demo.api()
         let shows = try await api.shows(status: "ended").data
-        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"))
+        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
         XCTAssertEqual(r.shipping, dec("1.56"))
-        XCTAssertEqual(r.after, dec("484.41"))
+        XCTAssertEqual(r.earnings, dec("484.41"))
         XCTAssertEqual(r.fees, r.before - r.after)
         // Whatnot's own earnings already have it taken off.
-        let done = try await Export.report(for: shows[1], api: api, items: ItemStore(file: nil), commission: dec("0.08"))
+        let done = try await Export.report(for: shows[1], api: api, items: ItemStore(file: nil), commission: dec("0.08"), now: later)
         XCTAssertNil(done.shippingCosts)
         XCTAssertEqual(done.after, dec("15.02"))
     }
@@ -85,9 +87,47 @@ final class TallyTests: XCTestCase {
             return try await Demo.transport(req)
         }
         let show = try await api.shows(status: "ended").data[0]
-        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"))
+        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
         XCTAssertNil(r.shippingCosts)
-        XCTAssertEqual(r.after, dec("485.97"))
+        XCTAssertEqual(r.earnings, dec("485.97"))
+        XCTAssertEqual(r.charges.charged.count, 1)          // the report still works
+    }
+
+    /// Checked against a real show: earnings of $5,490.57, a $4.36 signature, $5,486.21 paid.
+    func testShippingChargesComeOff() async throws {
+        let api = Demo.api()
+        let shows = try await api.shows(status: "ended").data
+        let r = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        XCTAssertEqual(r.charges.charged.map(\.shipment), ["7100"])     // not the other show's
+        XCTAssertEqual(r.charges.expected, [])                         // too long ago to still be coming
+        XCTAssertEqual(r.after, dec("480.05"))
+        XCTAssertTrue(Tally.csv(shows[0], r, sold: [], giveaways: []).contains("\"Shipping charges (included in fees)\",,,,4.36"))
+
+        // The day after, a signature that isn't in the report yet is expected.
+        let soon = try await Export.report(for: shows[0], api: api, items: ItemStore(file: nil), commission: dec("0.075"),
+                                           now: Demo.t0.addingTimeInterval(86400))
+        XCTAssertEqual(soon.charges.expected.map(\.shipment), ["7106"])
+        XCTAssertEqual(soon.after, dec("475.69"))
+        XCTAssertNil(soon.charges.problem)
+    }
+
+    func testTokenThatCannotMakeReports() async throws {
+        let api = WhatnotAPI(token: "x", perSecond: 0) { req in
+            if req.httpMethod == "POST" {
+                return (Data(), HTTPURLResponse(url: req.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!)
+            }
+            return try await Demo.transport(req)
+        }
+        let show = try await api.shows(status: "ended").data[1]
+        let r = try await Export.report(for: show, api: api, items: ItemStore(file: nil), commission: dec("0.075"), now: later)
+        XCTAssertEqual(r.after, dec("15.02"))
+        XCTAssertEqual(r.charges.problem, Charges.missingPermission)
+    }
+
+    func testReportTable() throws {
+        let rows = Charges.table(Data("a,b\r\n\"x, \"\"y\"\"\nz\",\r\n1,2".utf8))
+        XCTAssertEqual(rows, [["a", "b"], ["x, \"y\"\nz", ""], ["1", "2"]])
+        XCTAssertThrowsError(try Charges.parse(Data("something,else\n1,2\n".utf8)))
     }
 
     /// Items saved by an older version don't have their shipment, so they're asked for again.
