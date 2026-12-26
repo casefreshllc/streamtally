@@ -22,7 +22,7 @@ public enum Fees {
     public static func estimate(_ sales: [Order], commission: Commission) -> Decimal {
         sales.reduce(0) { sum, o in
             let price = o.amounts.subtotal.amount
-            return price > 0 ? sum + rounded(price * commission.rate(at: o.created_at)) + processing(o) : sum
+            return price > 0 ? sum + commission.charge(price, at: o.created_at) + processing(o) : sum
         }
     }
 

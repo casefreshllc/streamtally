@@ -83,4 +83,13 @@ public struct Commission: Equatable {
     func share(at date: Date) -> Decimal { 1 - (promotion(at: date)?.off ?? 0) / 100 }
 
     public func rate(at date: Date) -> Decimal { rate * share(at: date) }
+
+    /// The commission on one order, rounded the way Whatnot does it: the normal commission to
+    /// the cent, then the promotion's discount on that to the cent. Checked against a real
+    /// half-off show: over 93 orders this gives Whatnot's earnings exactly, where a plain
+    /// 3.75% of each price was 26 cents off.
+    func charge(_ price: Decimal, at date: Date) -> Decimal {
+        let normal = rounded(price * rate)
+        return normal - rounded(normal * (promotion(at: date)?.off ?? 0) / 100)
+    }
 }

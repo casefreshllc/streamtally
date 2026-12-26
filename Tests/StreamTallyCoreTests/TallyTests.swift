@@ -163,6 +163,16 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(own.on("other").rate(at: orders[0].created_at), dec("0.0375"))
     }
 
+    /// $46 at 7.5% is $3.45, and half off that is $1.73 (rounded), leaving $1.72. 3.75% of $46 would be $1.73.
+    func testDiscountIsRoundedLikeWhatnot() {
+        let day = ISO8601DateFormatter().date(from: "2026-12-25T15:00:00-05:00")!, before = day.addingTimeInterval(-7 * 86400)
+        let c = Commission(dec("0.075"), promotions: Promotions.builtIn, timeZone: TimeZone(identifier: "America/New_York")!)
+        XCTAssertEqual(c.charge(46, at: day), dec("1.72"))
+        XCTAssertEqual(c.charge(25, at: day), dec("0.94"))
+        XCTAssertEqual(c.charge(33, at: day), dec("1.24"))
+        XCTAssertEqual(c.charge(46, at: before), dec("3.45"))
+    }
+
     func testPromotionDaysAreTheSellers() {
         let c = Commission(dec("0.08"), promotions: Promotions.builtIn, timeZone: TimeZone(identifier: "America/New_York")!)
         func at(_ s: String) -> Decimal { c.rate(at: ISO8601DateFormatter().date(from: s)!) }
