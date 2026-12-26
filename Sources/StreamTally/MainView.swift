@@ -266,7 +266,6 @@ struct ReportView: View {
     private var leftOut: String {
         let r = report
         var notes: [String] = []
-        if !r.failed.isEmpty { notes.append("Not counted: \(plural(r.failed.count, "failed or cancelled order"))") }
         if !r.waiting.isEmpty { notes.append("Waiting for payment: \(plural(r.waiting.count, "order"))") }
         if r.isEstimate && r.shippingCosts == nil && m.activity == nil && !r.giveaways.isEmpty {
             notes.append("Giveaway shipping isn't included: your token can't read shipments")
